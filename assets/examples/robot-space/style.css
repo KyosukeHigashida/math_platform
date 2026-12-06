@@ -1,0 +1,9 @@
+.robot-space-example { margin:24px 0; padding:20px; border:1px solid #dce1db; border-radius:6px; }
+.robot-space-example h4 { margin:0; font-size:18px; }
+.robot-space-example p { font-size:14px; }
+.robot-space-example > svg { width:100%; display:block; border:2px solid #636c65; max-width:480px; margin:16px auto; }
+.robot-space-example .robot-controls { display:grid; gap:10px; }
+.robot-space-example label { display:grid; grid-template-columns:8em 1fr; align-items:center; font-size:14px; gap:12px; }
+.robot-space-example input { width:100%; min-width:0; accent-color:#32624f; }
+.robot-space-example [data-status] { padding:8px 12px; border-left:3px solid #32624f; }
+.robot-space-example[data-allowed=false] [data-status] { border-color:#ba542f; }

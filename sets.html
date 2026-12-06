@@ -60,6 +60,13 @@
         <div data-display="true" data-tex="S=\{s_1,s_2,s_3,s_4\}"></div>
         <p>これで「どの駅を調べるか」は定まりました。しかし、<strong>駅の集合だけでは経路はわかりません</strong>。どの駅同士が線路でつながっているかという接続関係を加えて、経路の問題を考えます。</p>
         <p>学校の例も同じです。生徒、教員、教室、科目のどれを取り出すかは目的次第で、学校から唯一の集合が決まるわけではありません。</p>
+        <!-- Example school: remove this block and its directory to remove the example. -->
+        <link rel="stylesheet" href="assets/examples/school/style.css">
+        <div id="example-school" data-example="school"></div>
+        <script type="module">
+          import { mount } from './assets/examples/school/view.js';
+          mount(document.getElementById('example-school')).catch(console.error);
+        </script>
       </section>
       <section class="model-example" id="possibilities">
         <h3>可能性の集合 — 実現し得る状態を対象にする</h3>
@@ -68,6 +75,13 @@
         <p>これらは同時に目の前に存在する必要はありません。すべての置き方は <span data-tex="24"></span> 通りですが、ある初期配置から隣接する空白へピースを滑らせる操作だけで到達できる配置は <span data-tex="12"></span> 通りです。<strong>置ける配置全体と、操作で到達できる配置は別の集合</strong>です。</p>
         <p>「目的の盤面にできるか」という実物の問題を、「目標の配置は到達できる配置の集合に入るか」という数学的な問いに翻訳できます。</p>
         <p>ハノイの塔も、円盤の配置を元にできます。大きい円盤の上に小さい円盤を置くという規則を守るとき、各円盤を三本のどの棒に置くかを決めれば、棒ごとの重なり順は決まります。そのため、円盤が <span data-tex="n"></span> 枚なら合法な配置は <span data-tex="3^n"></span> 通りです。配置同士を合法な移動で結ぶと、実物を眺めるだけでは見えにくい構造を調べられます。</p>
+        <!-- Example slide-puzzle: remove this block and its directory to remove the example. -->
+        <link rel="stylesheet" href="assets/examples/slide-puzzle/style.css">
+        <div id="example-slide-puzzle" data-example="slide-puzzle"></div>
+        <script type="module">
+          import { mount } from './assets/examples/slide-puzzle/view.js';
+          mount(document.getElementById('example-slide-puzzle')).catch(console.error);
+        </script>
       </section>
       <section class="model-example" id="space">
         <h3>空間としての集合 — 連続的な可能性を扱う</h3>
@@ -76,6 +90,13 @@
         <p>ここで「接触なし」とは、中心が <span data-tex="p"></span>、半径が <span data-tex="r"></span> の円盤が部屋の内側にあり、壁にも障害物にも触れないことです。境界への接触も許しません。<span data-tex="r"></span> はロボットの半径です。半径が大きくなれば、置ける中心位置の集合 <span data-tex="F_r"></span> は小さくなるか、変わらないままです。</p>
         <p>衝突しないかを調べることは、中心の点がこの集合に入るかを調べることになります。ただし、<strong>置ける位置と、出発点から移動して到達できる位置は同じとは限りません</strong>。壁の向こうの点には、衝突しない連続した経路が存在しないかもしれません。</p>
         <p>この集合は、有限個の目印だけでできているのではありません。空いた領域があれば、その中で連続的に変わる無限個の位置を扱います。</p>
+        <!-- Example robot-space: remove this block and its directory to remove the example. -->
+        <link rel="stylesheet" href="assets/examples/robot-space/style.css">
+        <div id="example-robot-space" data-example="robot-space"></div>
+        <script type="module">
+          import { mount } from './assets/examples/robot-space/view.js';
+          mount(document.getElementById('example-robot-space')).catch(console.error);
+        </script>
       </section>
       <section class="model-example" id="abstraction">
         <h3>抽象化によって得られる集合 — 区別しないことで対象を作る</h3>

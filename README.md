@@ -1,5 +1,11 @@
 # 数学の余白
 
+[![GitHub Pagesへのデプロイ](https://github.com/KyosukeHigashida/math_platform/actions/workflows/deploy.yml/badge.svg?branch=main)](https://github.com/KyosukeHigashida/math_platform/actions/workflows/deploy.yml?query=branch%3Amain)
+
+**公開サイト： https://kyosukehigashida.github.io/math_platform/**
+
+[本番の実行履歴](https://github.com/KyosukeHigashida/math_platform/actions/workflows/deploy.yml?query=branch%3Amain)で `deploy` ジョブの成功を確認できます。PRの `build` 成功だけでは公開されません。上のバッジは `main` の実行状態を表示します。
+
 手書きの目次と「集合とは何か」「写像とファイバー」の独立教材ページを持つ静的サイトです。HTML/CSS/JavaScriptと、同梱のMathJax 3.2.2で動作します。ビルド・npm install・環境変数は不要です。
 
 ## ローカルで起動
@@ -14,9 +20,21 @@ python3 -m http.server 3000 --bind 0.0.0.0
 
 ## 公開
 
-`index.html`、`sets.html`、`fibers.html`、`assets/` 全体（MathJax本体・LICENSEを含む）を同じ構成のまま静的ホスティングへ配置します。ビルドコマンド不要。相対パスのためサブディレクトリにも公開できます。
+GitHub Pagesは `.github/workflows/deploy.yml` で自動デプロイします。`main` へのpushで実行され、**Actions → Deploy site to GitHub Pages → Run workflow → main** からも手動実行できます。PRでは公開用ファイルの生成・アップロードだけを検証し、デプロイしません。
 
-GitHub Pagesではファイルを含むブランチをpushし、**Settings → Pages → Deploy from a branch** で対象ブランチと **/ (root)** を選びます。公開先ではJavaScriptの配信を許可してください。
+初回は管理者が **Settings → Pages → Build and deployment → Source: GitHub Actions** に設定してください。Actionsが無効なら有効化し、公式 `actions/*` の実行を許可します。`github-pages` Environmentに保護ルールがある場合は、`main` からのデプロイを許可し、必要な承認を行ってください。独自のシークレット登録は不要です。
+
+公開先は `https://kyosukehigashida.github.io/math_platform/` です。ページ・CSS・JavaScriptは相対パス、MathJaxは読み込んだスクリプトのURL基準で参照しています。このため `/math_platform/` がそのままベースパスになり、HTMLへの `<base>` 追加やURLの書き換えは不要です。
+
+静的サイトなのでコンパイルやnpm installはありません。ワークフローの準備工程では次のコマンドで公開用の `_site/` を生成します。
+
+```sh
+mkdir -p _site
+cp -- *.html .nojekyll _site/
+cp -R assets _site/assets
+```
+
+ローカルで作り直す場合は、以前生成した `_site/` を取り除いてから実行してください。公開対象はルートのHTML、`.nojekyll`、`assets/` 全体（MathJax本体・LICENSEを含む）です。制作規約・テスト・`content-packages/` はGitHub上に保存し、公開サイトの成果物には含めません。別の静的ホスティングでは `_site/` の中身をそのまま配置できます。
 
 ## 数式と操作
 

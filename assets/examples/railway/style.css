@@ -1,0 +1,46 @@
+.railway-example {
+  margin: 24px 0;
+  padding: 20px;
+  border: 1px solid #dce1db;
+  border-radius: 6px;
+}
+.railway-example h4 {
+  margin: 0;
+  font-size: 18px;
+}
+.railway-example p {
+  font-size: 14px;
+}
+.railway-example .railway-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.railway-example button {
+  font: inherit;
+  padding: 8px;
+  background: white;
+  border: 1px solid #a7b5ac;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.railway-example button[aria-pressed="true"] {
+  background: #32624f;
+  color: white;
+}
+.railway-example > svg {
+  display: block;
+  width: 100%;
+  margin: 16px 0;
+}
+.railway-example:not([data-stage="0"]) .railway-town,
+.railway-example:not([data-stage="0"]) .railway-building {
+  opacity: 0.16;
+}
+.railway-example[data-stage="2"] .railway-tracks,
+.railway-example[data-stage="3"] .railway-tracks {
+  opacity: 0.12;
+}
+.railway-example [data-set][hidden] {
+  display: none;
+}

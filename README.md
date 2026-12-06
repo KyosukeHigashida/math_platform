@@ -51,13 +51,15 @@ cp -R assets _site/assets
 ```sh
 node tests/browser.cjs
 node tests/sets.cjs
+node tests/examples-model.mjs
+node tests/examples-browser.cjs
 ```
 
 `TEST_URL` で検証URL、`CHROMIUM_PATH` でブラウザの実行パスを変更できます。通常表示・全選択・連続操作・キーボード・スマホ幅・外部通信なし・不正数式/読み込み失敗の検出を検証します。
 
 ## 集合教材の制作段階
 
-現在は第1段階（本文・五つの見方・数学的な例・記法・基本性質）です。図示位置だけを変える小さな操作を含みます。学校・パズル・ロボット等の本格的な操作事例は、[制作計画](docs/sets-plan.md) に記録しています。未完成の操作部品は公開していません。
+本文に加え、学校・スライドパズル・ロボット・鉄道・ハノイの塔・色の分類・運動の七つの操作事例があります。各例は `assets/examples/<id>/index.html` で単独実行できます。[移植・削除方法](assets/examples/README.md)、[参照仕様・検証・制約](docs/issue-2-integration.md)、[制作計画](docs/sets-plan.md) を参照してください。数学モデルのテストにはNode.js 22以降を使います。
 
 ## ChatGPTで制作した試作の共有
 

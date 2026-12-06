@@ -22,11 +22,11 @@ const base = (process.env.TEST_URL || 'http://127.0.0.1:3000/').replace(/\/?$/, 
     await page.waitForFunction(() => window.SiteMath);
     await page.evaluate(() => SiteMath.ready);
     const math = await page.evaluate(() => ({
-      total: document.querySelectorAll('[data-tex]').length,
-      ready: document.querySelectorAll('[data-math-state="ready"]').length,
+      total: [...document.querySelectorAll('[data-tex]')].filter(e=>!e.closest('[data-example]')).length,
+      ready: [...document.querySelectorAll('[data-math-state="ready"]')].filter(e=>!e.closest('[data-example]')).length,
       errors: SiteMath.errors,
       merror: document.querySelectorAll('[data-mml-node="merror"]').length,
-      svg: document.querySelectorAll('.math-label > svg').length
+      svg: [...document.querySelectorAll('.math-label > svg')].filter(e=>!e.closest('[data-example]')).length
     }));
     assert.equal(math.total, 48);
     assert.equal(math.ready, math.total);
@@ -38,7 +38,7 @@ const base = (process.env.TEST_URL || 'http://127.0.0.1:3000/').replace(/\/?$/, 
     for (const href of await page.locator('.lesson-toc a').evaluateAll(nodes => nodes.map(n => n.getAttribute('href')))) {
       assert.equal(await page.locator(href).count(), 1);
     }
-    assert.equal(await page.locator('button').count(), 1); // No unfinished stage-two controls.
+    assert.equal(await page.locator('#rearrange-set').count(), 1);
     const members = page.locator('.set-member');
     const identity = await members.evaluateAll(nodes => nodes.map(n => n.dataset.member));
     const before = await members.evaluateAll(nodes => nodes.map(n => n.getAttribute('transform')));

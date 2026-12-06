@@ -1,0 +1,53 @@
+.hanoi-example {
+  margin: 24px 0;
+  padding: 20px;
+  border: 1px solid #dce1db;
+  border-radius: 6px;
+}
+.hanoi-example h4 {
+  margin: 0;
+  font-size: 18px;
+}
+.hanoi-example p {
+  font-size: 14px;
+}
+.hanoi-example .hanoi-count {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 16px 0;
+}
+.hanoi-example button {
+  font: inherit;
+  padding: 8px 12px;
+  border: 1px solid #a7b5ac;
+  background: white;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.hanoi-example button[aria-pressed="true"] {
+  background: #32624f;
+  color: white;
+}
+.hanoi-example > svg {
+  display: block;
+  width: 100%;
+  max-width: 500px;
+  margin: 16px auto;
+}
+.hanoi-example [data-node] {
+  cursor: pointer;
+}
+.hanoi-example .hanoi-dot {
+  fill: #32624f;
+  stroke: white;
+  stroke-width: 2;
+}
+.hanoi-example .selected .hanoi-dot {
+  fill: #ba542f;
+  stroke: #66331f;
+  stroke-width: 3;
+}
+.hanoi-example [data-node]:focus-visible {
+  outline: 3px solid #ba542f;
+}

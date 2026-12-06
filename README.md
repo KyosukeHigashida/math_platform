@@ -1,5 +1,11 @@
 # 数学の余白
 
+[![GitHub Pagesへのデプロイ](https://github.com/KyosukeHigashida/math_platform/actions/workflows/deploy.yml/badge.svg?branch=main)](https://github.com/KyosukeHigashida/math_platform/actions/workflows/deploy.yml?query=branch%3Amain)
+
+**公開サイト： https://kyosukehigashida.github.io/math_platform/**
+
+[本番の実行履歴](https://github.com/KyosukeHigashida/math_platform/actions/workflows/deploy.yml?query=branch%3Amain)で `deploy` ジョブの成功を確認できます。PRの `build` 成功だけでは公開されません。上のバッジは `main` の実行状態を表示します。
+
 手書きの目次と「集合とは何か」「写像とファイバー」の独立教材ページを持つ静的サイトです。HTML/CSS/JavaScriptと、同梱のMathJax 3.2.2で動作します。ビルド・npm install・環境変数は不要です。
 
 ## ローカルで起動

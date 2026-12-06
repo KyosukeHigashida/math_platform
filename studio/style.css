@@ -1,0 +1,88 @@
+header {
+  position: sticky;
+  top: 0;
+  background: white;
+  z-index: 2;
+  padding: 12px;
+  border-bottom: 1px solid #ddd;
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+button,
+select,
+input,
+textarea {
+  font: inherit;
+}
+button {
+  cursor: pointer;
+  padding: 5px 10px;
+}
+aside {
+  max-width: 820px;
+  margin: 24px auto;
+  padding: 12px;
+  color: #626963;
+}
+aside p {
+  font-size: 14px;
+}
+.article {
+  padding-bottom: 80px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+}
+.block {
+  min-width: 0;
+  grid-column: 1/-1;
+}
+.block.half {
+  grid-column: auto;
+}
+.content {
+  min-height: 2em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.content:focus {
+  outline: 2px solid #32624f;
+  outline-offset: 6px;
+}
+.block img {
+  width: 100%;
+  height: auto;
+}
+.controls {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 10px 0;
+  font-size: 13px;
+}
+.controls textarea {
+  width: 100%;
+  min-height: 80px;
+}
+.placeholder {
+  border: 1px dashed #899c8c;
+  padding: 20px;
+  background: #f6f8f5;
+}
+.view .controls,
+.view aside {
+  display: none;
+}
+#status {
+  font-size: 13px;
+}
+@media (max-width: 600px) {
+  .article {
+    grid-template-columns: 1fr;
+  }
+  .block.half {
+    grid-column: 1/-1;
+  }
+}

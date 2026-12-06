@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ja">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>数学制作スタジオ</title
+  ><link rel="stylesheet" href="../assets/style.css" /><link
+    rel="stylesheet"
+    href="style.css"
+  />
+  <script src="../assets/math.js" defer></script>
+  <header>
+    <strong>数学制作スタジオ</strong><button id="open">ファイルを開く</button
+    ><button id="save">ファイルに保存</button><button id="mode">閲覧する</button
+    ><span id="status" role="status">未保存</span>
+  </header>
+  <aside id="tools">
+    <label
+      >追加する内容
+      <select id="kind">
+        <option value="paragraph">段落</option>
+        <option value="heading">見出し</option>
+        <option value="formula">独立数式</option>
+        <option value="image">画像</option>
+        <option value="interactive">既存インタラクティブ</option>
+        <option value="reservation">制作予約</option>
+      </select></label
+    ><button id="add">追加</button><button id="undo">取り消す</button>
+    <p>
+      文章を押して編集。数式は \(x\)、強調は
+      **文章**。編集を終えると数式を描画します。保存先は手元のJSONファイルです。
+    </p>
+  </aside>
+  <main class="article" id="document"></main>
+  <input id="file" type="file" accept="application/json,.json" hidden />
+  <script type="module" src="app.js"></script>
+</html>

@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="集合を、現実から対象や可能性を取り出して考えるための道具として学びます。五つのモデリングの見方と、集合の記法・基本性質を紹介します。">
+  <link rel="icon" href="data:,">
+  <title>集合とは何か — 数学の余白</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <link rel="stylesheet" href="assets/sets.css">
+  <script src="assets/math.js" defer></script>
+  <script src="assets/sets.js" defer></script>
+</head>
+<body>
+  <header class="site-header"><a class="wordmark" href="index.html">数学の余白</a><a href="index.html">← 目次へ</a></header>
+  <main class="article sets-lesson">
+    <header class="article-heading"><h1>集合とは何か</h1><p class="article-lead">何を一つの対象として、何を考えるか。</p></header>
+    <noscript><p class="no-script">数式を表示するにはJavaScriptを有効にしてください。</p></noscript>
+    <nav class="lesson-toc" aria-label="この教材の目次">
+      <p>この教材で考えること</p>
+      <ol>
+        <li><a href="#introduction">集合とは何か</a></li>
+        <li><a href="#modeling">現実を数学的にモデル化する</a></li>
+        <li><a href="#kinds">集合を用いたモデリングのさまざまな形</a></li>
+        <li><a href="#mathematics">数学そのものに現れる集合</a></li>
+        <li><a href="#notation">集合と元の記法</a></li>
+        <li><a href="#properties">集合の基本的な性質</a></li>
+      </ol>
+    </nav>
+
+    <section id="introduction" class="lesson-section">
+      <h2>1. 集合とは何か</h2>
+      <p>鉄道で目的地へ行く、教室の使い方を決める、ロボットが通れる場所を調べる。こうした問題を考えるとき、目の前の世界の情報をすべて扱う必要はありません。まず「何を考察の対象にするか」を決めると、問題の形が見えてきます。</p>
+      <p><strong>集合</strong>は、対象をひとまとまりとして扱うための数学の道具です。集合を構成する一つ一つの対象を<strong>元</strong>と呼びます。ここでは、どの対象が元であるかが明確なものを考えます。</p>
+      <p>元は、実物である必要はありません。まだ実現していない配置、移動できる位置、運動を表す関数なども対象にできます。集合を作るとは、単にものを集めるだけでなく、<strong>考えるための世界を決めること</strong>でもあります。</p>
+      <aside class="lesson-note">ここでは素朴集合論の立場から、集合の使い方を学びます。「ひとまとまり」という説明は、公理的な定義ではありません。また、どんな条件でも無制限に集合を作れると主張しているわけではありません。</aside>
+    </section>
+
+    <section id="modeling" class="lesson-section">
+      <h2>2. 現実を数学的にモデル化する</h2>
+      <p>一つの学校にも、生徒、教員、教室、科目など、多くの対象があります。「教室の割り当て」を考える場合と「担当する科目」を考える場合では、取り出したい情報が違います。</p>
+      <figure class="model-figure">
+        <div class="model-origin">同じ学校<span>生徒・教員・教室・科目・時間割…</span></div>
+        <div class="model-branches">
+          <div><span class="flow-arrow" aria-hidden="true">↓</span><strong>教室を割り当てたい</strong><p>教室を一つずつ取り出す</p><div data-display="true" data-tex="C=\{c_1,c_2,c_3\}"></div></div>
+          <div><span class="flow-arrow" aria-hidden="true">↓</span><strong>担当科目を考えたい</strong><p>教員と科目を取り出す</p><div data-display="true" data-tex="T=\{t_1,t_2\}"></div><div data-display="true" data-tex="Q=\{q_1,q_2,q_3\}"></div></div>
+        </div>
+        <figcaption>記号は架空の学校の教室・教員・科目を識別する名前です。現実を簡略化し、目的に必要な情報を残しています。</figcaption>
+      </figure>
+      <p>ただし、教室の集合だけでは、どの教室が空いているかはわかりません。定員や使用時間を調べるには、それらの情報も必要です。同じように、担当を決めるには教員と科目の対応を加えます。</p>
+      <p>このように、現実を考察しやすい数学的な対象へ置き換えることを<strong>モデリング</strong>といいます。モデルは現実の完全な複製ではありません。何を残し、何を省いたかによって、答えられる問いも変わります。</p>
+    </section>
+
+    <section id="kinds" class="lesson-section">
+      <h2>3. 集合を用いたモデリングのさまざまな形</h2>
+      <p>集合の元に何を選ぶかには、いろいろな考え方があります。次の五つは、モデルの作り方を見渡すための見方です。互いに完全に分かれる分類ではありません。</p>
+      <section class="model-example" id="objects">
+        <h3>対象の集合 — 現実から対象を取り出す</h3>
+        <p>鉄道の経路を考えるとき、駅舎の色や街並みはいったん脇に置き、駅をそれぞれ一つの元として取り出せます。</p>
+        <div data-display="true" data-tex="S=\{s_1,s_2,s_3,s_4\}"></div>
+        <p>これで「どの駅を調べるか」は定まりました。しかし、<strong>駅の集合だけでは経路はわかりません</strong>。どの駅同士が線路でつながっているかという接続関係を加えて、経路の問題を考えます。</p>
+        <p>学校の例も同じです。生徒、教員、教室、科目のどれを取り出すかは目的次第で、学校から唯一の集合が決まるわけではありません。</p>
+      </section>
+      <section class="model-example" id="possibilities">
+        <h3>可能性の集合 — 実現し得る状態を対象にする</h3>
+        <p><span data-tex="2\times2"></span> のスライドパズルを考えます。三つの異なるピースと一つの空白の置き方を、一つの「配置」として扱います。元はピースではなく、<strong>盤面全体の配置</strong>です。</p>
+        <div data-display="true" data-tex="\Omega=\{\text{すべての配置}\},\qquad |\Omega|=4!=24"></div>
+        <p>これらは同時に目の前に存在する必要はありません。すべての置き方は <span data-tex="24"></span> 通りですが、ある初期配置から隣接する空白へピースを滑らせる操作だけで到達できる配置は <span data-tex="12"></span> 通りです。<strong>置ける配置全体と、操作で到達できる配置は別の集合</strong>です。</p>
+        <p>「目的の盤面にできるか」という実物の問題を、「目標の配置は到達できる配置の集合に入るか」という数学的な問いに翻訳できます。</p>
+        <p>ハノイの塔も、円盤の配置を元にできます。大きい円盤の上に小さい円盤を置くという規則を守るとき、各円盤を三本のどの棒に置くかを決めれば、棒ごとの重なり順は決まります。そのため、円盤が <span data-tex="n"></span> 枚なら合法な配置は <span data-tex="3^n"></span> 通りです。配置同士を合法な移動で結ぶと、実物を眺めるだけでは見えにくい構造を調べられます。</p>
+      </section>
+      <section class="model-example" id="space">
+        <h3>空間としての集合 — 連続的な可能性を扱う</h3>
+        <p>部屋を移動する円形のロボットを、その中心の位置で表してみます。中心は平面上の点ですが、ロボット自身には大きさがあります。中心が障害物の外にあっても、円の端が障害物にぶつかることがあります。</p>
+        <div data-display="true" data-tex="F_r=\{p\in\mathbb{R}^2\mid\text{接触なし}\}"></div>
+        <p>ここで「接触なし」とは、中心が <span data-tex="p"></span>、半径が <span data-tex="r"></span> の円盤が部屋の内側にあり、壁にも障害物にも触れないことです。境界への接触も許しません。<span data-tex="r"></span> はロボットの半径です。半径が大きくなれば、置ける中心位置の集合 <span data-tex="F_r"></span> は小さくなるか、変わらないままです。</p>
+        <p>衝突しないかを調べることは、中心の点がこの集合に入るかを調べることになります。ただし、<strong>置ける位置と、出発点から移動して到達できる位置は同じとは限りません</strong>。壁の向こうの点には、衝突しない連続した経路が存在しないかもしれません。</p>
+        <p>この集合は、有限個の目印だけでできているのではありません。空いた領域があれば、その中で連続的に変わる無限個の位置を扱います。</p>
+      </section>
+      <section class="model-example" id="abstraction">
+        <h3>抽象化によって得られる集合 — 区別しないことで対象を作る</h3>
+        <p>複数の色を観測する仮想的な装置を考えます。精密に識別する装置では別々に見える色も、明るさを「暗い・中間・明るい」の三段階だけで記録する装置では、同じ結果になることがあります。</p>
+        <p>元の色の集まりに対し、同じ結果になる色をひとまとめにして、その<strong>グループそのものを新しい元</strong>にできます。ここで新しく作る集合の元は、個々の色ではなく観測で区別されるグループです。</p>
+        <p>元の色が消えたのではなく、どのグループに属するかという対応が残ります。何を区別しないかは観測のルール次第です。これは同値関係や商集合につながる考え方ですが、その定義は別の機会に扱います。</p>
+        <aside class="lesson-note">この装置は分類を説明するための単純化したモデルです。実際の人間の色覚や測光を再現するものではありません。</aside>
+      </section>
+      <section class="model-example" id="structures">
+        <h3>構造そのものの集合 — 関数や振る舞いを元にする</h3>
+        <p>同じ場所から出発する物体について、一定の速さで進む、加速する、途中で止まる、出発点に戻るという四つの運動を考えます。時間から位置への関数を、それぞれ <span data-tex="f_1,f_2,f_3,f_4"></span> と名づけると、</p>
+        <div data-display="true" data-tex="M=\{f_1,f_2,f_3,f_4\}"></div>
+        <p>という集合を作れます。ここでは共通の時間区間と位置の座標を使い、各関数が出発時刻に同じ位置を与えるものとします。</p>
+        <p><strong>元はグラフ上の一つの点ではなく、一つの運動全体を表す関数</strong>です。こうして、関数の性質を比較したり、観測に合う運動を選んだりできます。数学的なモデル自体を、さらに別の考察の対象にしているのです。</p>
+      </section>
+    </section>
+
+    <section id="mathematics" class="lesson-section">
+      <h2>4. 数学そのものに現れる集合</h2>
+      <p>現実をモデル化する場合だけでなく、数学の中で作られた数、点、式、関数、集合も元として扱えます。いくつか見てみましょう。</p>
+      <dl class="math-examples">
+        <dt>有限個の数</dt><dd><div data-display="true" data-tex="A=\{1,2,3\}"></div><p>三つの数を元とする集合です。</p></dd>
+        <dt>自然数全体</dt><dd><div data-display="true" data-tex="\mathbb{N}=\{0,1,2,3,\ldots\}"></div><p>この教材では零も自然数に含めます。どこかで終わる列挙ではなく、すべての自然数を含む無限集合です。</p></dd>
+        <dt>単位円の点</dt><dd><div data-display="true" data-tex="C=\{(x,y)\in\mathbb{R}^2\mid x^2+y^2=1\}"></div><figure class="circle-example"><svg viewBox="0 0 220 180" role="img" aria-labelledby="circle-title"><title id="circle-title">中心を原点とする半径一の円。円周全体が集合で、内部は含みません。</title><path d="M20 90 H200 M110 10 V170" fill="none" stroke="#cbd3cc"/><circle cx="110" cy="90" r="64" fill="none" stroke="#32624f" stroke-width="2"/><g class="math-label" data-tex="x" data-x="200" data-y="108" data-size="18"></g><g class="math-label" data-tex="y" data-x="118" data-y="20" data-size="18"></g></svg><figcaption>円周全体が、無限個の点からなる集合です。内部の点は含みません。描いた線の太さは表示上のものです。</figcaption></figure></dd>
+        <dt>多項式</dt><dd><div data-display="true" data-tex="P=\left\{\sum_{k=0}^{n}a_k x^k\ \middle|\ n\in\mathbb{N},\ a_k\in\mathbb{R}\right\}"></div><p>実数係数の一変数多項式全体です。一つ一つの多項式には有限個の項しかなくても、多項式全体は無限集合です。</p></dd>
+        <dt>関数</dt><dd><div data-display="true" data-tex="\mathcal{F}=\{f\mid f:[0,1]\to\mathbb{R}\}"></div><p>閉区間 <span data-tex="[0,1]"></span> から実数全体への関数を、まるごと一つずつ元とする無限集合です。連続な関数に限ってはいません。</p></dd>
+        <dt>集合を元とする集合</dt><dd><div data-display="true" data-tex="B=\{\{1,2\},\{3\}\}"></div><p>元は <span data-tex="\{1,2\}"></span> と <span data-tex="\{3\}"></span> の二つです。数 <span data-tex="1"></span> 自体が <span data-tex="B"></span> の元になっているわけではありません。</p></dd>
+      </dl>
+    </section>
+
+    <section id="notation" class="lesson-section">
+      <h2>5. 集合と元の記法</h2>
+      <h3>所属を表す</h3>
+      <p><span data-tex="x"></span> が集合 <span data-tex="A"></span> の元であることを <span data-tex="x\in A"></span>、元でないことを <span data-tex="x\notin A"></span> と書きます。例えば、</p>
+      <div data-display="true" data-tex="A=\{1,2,3\},\qquad 2\in A,\quad 4\notin A"></div>
+      <h3>列挙して指定する</h3>
+      <p>上のように、中括弧の中に元を書き並べて集合を表せます。有限集合ではすべての元を列挙できます。無限集合を省略記号で書くときには、どこまでも続く規則が明確でなければなりません。</p>
+      <h3>条件で指定する</h3>
+      <p>対象の範囲と条件を示す方法もあります。例えば、</p>
+      <div data-display="true" data-tex="E=\{n\in\mathbb{N}\mid n\text{ は偶数}\}"></div>
+      <p>は自然数のうち偶数であるものすべてです。縦線の右側が条件で、左側が元を選ぶ範囲を表しています。この教材の自然数の約束では <span data-tex="0\in E"></span> です。</p>
+      <p>これまでの <span data-tex="|A|"></span> という記号は、有限集合 <span data-tex="A"></span> の元の個数を表します。</p>
+    </section>
+
+    <section id="properties" class="lesson-section">
+      <h2>6. 集合の基本的な性質</h2>
+      <h3>集合は、どの元が入っているかで決まる</h3>
+      <p>二つの集合が等しいとは、まったく同じ元を持つことです。書く順序や、同じ元を繰り返して書くことは集合を変えません。</p>
+      <div data-display="true" data-tex="\{1,2,3\}=\{3,1,2\}=\{1,1,2,3\}"></div>
+      <figure class="arrangement-example">
+        <svg id="set-arrangement" viewBox="0 0 440 190" role="img" aria-labelledby="arrangement-title"><title id="arrangement-title">一、二、三を元とする同じ集合。図の位置を変えても元は変わりません。</title><ellipse cx="220" cy="90" rx="185" ry="74" fill="#f6f8f5" stroke="#cbd3cc"/>
+          <g class="set-member" data-member="1" transform="translate(100 90)"><circle r="20" fill="white" stroke="#cbd3cc"/><g class="math-label" data-tex="1" data-x="-6" data-y="7" data-size="24"></g></g>
+          <g class="set-member" data-member="2" transform="translate(220 90)"><circle r="20" fill="white" stroke="#cbd3cc"/><g class="math-label" data-tex="2" data-x="-6" data-y="7" data-size="24"></g></g>
+          <g class="set-member" data-member="3" transform="translate(340 90)"><circle r="20" fill="white" stroke="#cbd3cc"/><g class="math-label" data-tex="3" data-x="-6" data-y="7" data-size="24"></g></g>
+        </svg>
+        <button id="rearrange-set" type="button" hidden>図の中の並べ方を変える</button>
+        <figcaption id="arrangement-status" aria-live="polite">図の位置は、元を見分けるためのものです。集合の元は変わりません。</figcaption>
+      </figure>
+      <p>外枠を丸く描くか四角く描くかも、この集合の違いではありません。一方、元そのものが平面の点である場合、その座標は対象の一部です。<strong>図示の位置を変えることと、元である点を別の点に変えることは区別</strong>しましょう。</p>
+      <h3>同じ個数でも、同じ集合とは限らない</h3>
+      <div data-display="true" data-tex="\{1,2\}\ne\{3,4\},\qquad |\{1,2\}|=|\{3,4\}|=2"></div>
+      <p>どちらも二つの元を持ちますが、その元は異なります。元の個数が等しいことと、集合が等しいことは別です。</p>
+      <h3>空集合と、それを入れた集合</h3>
+      <p>元を一つも持たない集合を<strong>空集合</strong>といい、<span data-tex="\varnothing"></span> と書きます。</p>
+      <div data-display="true" data-tex="|\varnothing|=0,\qquad |\{\varnothing\}|=1"></div>
+      <p><span data-tex="\{\varnothing\}"></span> は、空集合そのものを唯一の元として持ちます。中身が空の集合を一つ入れているので、こちらは空集合ではありません。</p>
+      <div data-display="true" data-tex="\varnothing\ne\{\varnothing\},\qquad \varnothing\in\{\varnothing\}"></div>
+      <aside class="lesson-note">集合を使うときは、「何を一つの元としているか」「どこまでを対象の範囲にしているか」に立ち戻ってみてください。実物、配置、点、関数、集合という違いを越えて、同じ考え方が役に立ちます。</aside>
+    </section>
+    <nav class="lesson-end" aria-label="教材間の移動"><a href="index.html">← 目次に戻る</a><a href="fibers.html">次に読む：写像とファイバー →</a></nav>
+  </main>
+</body>
+</html>

@@ -1,0 +1,41 @@
+.sets-lesson { max-width: 760px; }
+.lesson-toc { margin: 10px 0 42px; padding: 20px 24px; background: #f6f8f5; }
+.lesson-toc p { font-weight: 600; }
+.lesson-toc ol { margin: 10px 0 0; padding-left: 1.5em; }
+.lesson-toc li { padding: 3px 0; }
+.lesson-section { margin: 48px 0; scroll-margin-top: 24px; }
+.lesson-section > h2 { font-size: 23px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.sets-lesson h3 { font-size: 18px; line-height: 1.7; margin: 28px 0 12px; }
+.lesson-section p { margin: 16px 0; }
+.lesson-note { padding: 16px 20px; margin: 24px 0; border-left: 3px solid #c6d5c8; background: #f6f8f5; font-size: 14px; }
+.sets-lesson figure { margin: 24px 0; }
+.sets-lesson figcaption { font-size: 14px; color: var(--muted); margin-top: 14px; }
+.model-figure { border: 1px solid var(--line); padding: 20px; }
+.model-origin { text-align: center; font-weight: 600; }
+.model-origin span { display: block; font-size: 14px; font-weight: 400; color: var(--muted); }
+.model-branches { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.model-branches > div { min-width: 0; }
+.flow-arrow { display: block; color: var(--muted); text-align: center; margin: 10px 0; }
+.model-branches p { margin: 8px 0; font-size: 14px; }
+.model-example { margin: 30px 0 40px; }
+.math-examples { margin: 24px 0; }
+.math-examples dt { font-weight: 600; margin-top: 24px; }
+.math-examples dd { margin: 8px 0 24px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+.circle-example { display: flex; align-items: center; gap: 24px; }
+.circle-example svg { flex: 0 0 220px; width: 220px; }
+.arrangement-example { max-width: 500px; }
+.arrangement-example > svg { width: 100%; display: block; }
+.arrangement-example button { font: inherit; font-size: 14px; padding: 10px 16px; background: #fff; color: var(--ink); border: 1px solid #b9c1b9; border-radius: 4px; cursor: pointer; }
+.arrangement-example button:hover { background: #f6f8f5; }
+.set-member { transition: transform .7s ease-in-out; }
+.lesson-end { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 20px; margin: 48px 0; font-size: 14px; }
+@media (max-width: 600px) {
+  .lesson-toc { padding: 16px; }
+  .lesson-section > h2 { font-size: 21px; }
+  .model-branches { grid-template-columns: 1fr; gap: 12px; }
+  .circle-example { display: block; }
+  .circle-example svg { display: block; margin: auto; max-width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .set-member { transition: none; }
+}

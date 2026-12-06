@@ -1,12 +1,63 @@
-.slide-puzzle-example { margin:24px 0; padding:20px; border:1px solid #dce1db; border-radius:6px; }
-.slide-puzzle-example h4 { margin:0; font-size:18px; }
-.slide-puzzle-example p { font-size:14px; }
-.slide-puzzle-example button { font:inherit; border:1px solid #a7b5ac; background:white; border-radius:4px; padding:8px; cursor:pointer; }
-.slide-puzzle-example .puzzle-play { display:grid; grid-template-columns:repeat(2,64px); gap:4px; margin:16px 0; }
-.slide-puzzle-example .puzzle-play button { height:64px; font-size:23px; }
-.slide-puzzle-example .puzzle-play button:disabled { background:#f1f3ef; cursor:default; color:#636c65; }
-.slide-puzzle-example .puzzle-all { display:grid; grid-template-columns:repeat(auto-fit,minmax(76px,1fr)); gap:12px; margin-top:16px; }
-.slide-puzzle-example .puzzle-mini { display:grid; grid-template-columns:1fr 1fr; border:2px solid #8b9e90; padding:3px; }
-.slide-puzzle-example .puzzle-cell { display:grid; place-items:center; height:30px; border:1px solid #dce1db; font-size:15px; }
-.slide-puzzle-example .puzzle-mini.unreachable { opacity:.45; border-style:dashed; }
-.slide-puzzle-example .puzzle-mini.current { outline:3px solid #ba542f; outline-offset:3px; }
+.slide-puzzle-example {
+  margin: 24px 0;
+  padding: 20px;
+  border: 1px solid #dce1db;
+  border-radius: 6px;
+}
+.slide-puzzle-example h4 {
+  margin: 0;
+  font-size: 18px;
+}
+.slide-puzzle-example p {
+  font-size: 14px;
+}
+.slide-puzzle-example button {
+  font: inherit;
+  border: 1px solid #a7b5ac;
+  background: white;
+  border-radius: 4px;
+  padding: 8px;
+  cursor: pointer;
+}
+.slide-puzzle-example .puzzle-play {
+  display: grid;
+  grid-template-columns: repeat(2, 64px);
+  gap: 4px;
+  margin: 16px 0;
+}
+.slide-puzzle-example .puzzle-play button {
+  height: 64px;
+  font-size: 23px;
+}
+.slide-puzzle-example .puzzle-play button:disabled {
+  background: #f1f3ef;
+  cursor: default;
+  color: #636c65;
+}
+.slide-puzzle-example .puzzle-all {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(76px, 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
+.slide-puzzle-example .puzzle-mini {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border: 2px solid #8b9e90;
+  padding: 3px;
+}
+.slide-puzzle-example .puzzle-cell {
+  display: grid;
+  place-items: center;
+  height: 30px;
+  border: 1px solid #dce1db;
+  font-size: 15px;
+}
+.slide-puzzle-example .puzzle-mini.unreachable {
+  opacity: 0.45;
+  border-style: dashed;
+}
+.slide-puzzle-example .puzzle-mini.current {
+  outline: 3px solid #ba542f;
+  outline-offset: 3px;
+}

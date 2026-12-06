@@ -1,0 +1,51 @@
+.motion-functions-example {
+  margin: 24px 0;
+  padding: 20px;
+  border: 1px solid #dce1db;
+  border-radius: 6px;
+}
+.motion-functions-example h4 {
+  margin: 0;
+  font-size: 18px;
+}
+.motion-functions-example p {
+  font-size: 14px;
+}
+.motion-functions-example .motion-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.motion-functions-example .motion-cards figure {
+  margin: 0;
+  padding: 12px;
+  border: 1px solid #9db5a5;
+  border-radius: 8px;
+}
+.motion-functions-example .motion-cards figcaption {
+  margin: 0;
+  font-size: 14px;
+  color: #303632;
+}
+.motion-functions-example .motion-cards figure > svg {
+  display: block;
+  width: 100%;
+}
+.motion-functions-example .motion-time {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  margin: 16px 0;
+  font-size: 14px;
+}
+.motion-functions-example input {
+  flex: 1;
+  min-width: 100px;
+  accent-color: #32624f;
+}
+@media (max-width: 480px) {
+  .motion-functions-example .motion-cards {
+    grid-template-columns: 1fr;
+  }
+}

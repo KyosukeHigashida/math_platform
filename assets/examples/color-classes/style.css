@@ -1,0 +1,36 @@
+.color-classes-example {
+  margin: 24px 0;
+  padding: 20px;
+  border: 1px solid #dce1db;
+  border-radius: 6px;
+}
+.color-classes-example h4 {
+  margin: 0;
+  font-size: 18px;
+}
+.color-classes-example p {
+  font-size: 14px;
+}
+.color-classes-example .color-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 16px 0;
+}
+.color-classes-example button {
+  font: inherit;
+  padding: 8px;
+  background: white;
+  border: 1px solid #a7b5ac;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.color-classes-example button[aria-pressed="true"] {
+  color: white;
+  background: #32624f;
+}
+.color-classes-example > svg {
+  display: block;
+  width: 100%;
+  margin: 24px 0;
+}

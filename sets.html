@@ -67,6 +67,13 @@
           import { mount } from './assets/examples/school/view.js';
           mount(document.getElementById('example-school')).catch(console.error);
         </script>
+        <!-- Example railway: remove this block and its directory to remove the example. -->
+        <link rel="stylesheet" href="assets/examples/railway/style.css">
+        <div id="example-railway" data-example="railway"></div>
+        <script type="module">
+          import { mount } from './assets/examples/railway/view.js';
+          mount(document.getElementById('example-railway')).catch(console.error);
+        </script>
       </section>
       <section class="model-example" id="possibilities">
         <h3>可能性の集合 — 実現し得る状態を対象にする</h3>
@@ -81,6 +88,13 @@
         <script type="module">
           import { mount } from './assets/examples/slide-puzzle/view.js';
           mount(document.getElementById('example-slide-puzzle')).catch(console.error);
+        </script>
+        <!-- Example hanoi: remove this block and its directory to remove the example. -->
+        <link rel="stylesheet" href="assets/examples/hanoi/style.css">
+        <div id="example-hanoi" data-example="hanoi"></div>
+        <script type="module">
+          import { mount } from './assets/examples/hanoi/view.js';
+          mount(document.getElementById('example-hanoi')).catch(console.error);
         </script>
       </section>
       <section class="model-example" id="space">
@@ -104,6 +118,13 @@
         <p>元の色の集まりに対し、同じ結果になる色をひとまとめにして、その<strong>グループそのものを新しい元</strong>にできます。ここで新しく作る集合の元は、個々の色ではなく観測で区別されるグループです。</p>
         <p>元の色が消えたのではなく、どのグループに属するかという対応が残ります。何を区別しないかは観測のルール次第です。これは同値関係や商集合につながる考え方ですが、その定義は別の機会に扱います。</p>
         <aside class="lesson-note">この装置は分類を説明するための単純化したモデルです。実際の人間の色覚や測光を再現するものではありません。</aside>
+        <!-- Example color-classes: remove this block and its directory to remove the example. -->
+        <link rel="stylesheet" href="assets/examples/color-classes/style.css">
+        <div id="example-color-classes" data-example="color-classes"></div>
+        <script type="module">
+          import { mount } from './assets/examples/color-classes/view.js';
+          mount(document.getElementById('example-color-classes')).catch(console.error);
+        </script>
       </section>
       <section class="model-example" id="structures">
         <h3>構造そのものの集合 — 関数や振る舞いを元にする</h3>
@@ -111,6 +132,13 @@
         <div data-display="true" data-tex="M=\{f_1,f_2,f_3,f_4\}"></div>
         <p>という集合を作れます。ここでは共通の時間区間と位置の座標を使い、各関数が出発時刻に同じ位置を与えるものとします。</p>
         <p><strong>元はグラフ上の一つの点ではなく、一つの運動全体を表す関数</strong>です。こうして、関数の性質を比較したり、観測に合う運動を選んだりできます。数学的なモデル自体を、さらに別の考察の対象にしているのです。</p>
+        <!-- Example motion-functions: remove this block and its directory to remove the example. -->
+        <link rel="stylesheet" href="assets/examples/motion-functions/style.css">
+        <div id="example-motion-functions" data-example="motion-functions"></div>
+        <script type="module">
+          import { mount } from './assets/examples/motion-functions/view.js';
+          mount(document.getElementById('example-motion-functions')).catch(console.error);
+        </script>
       </section>
     </section>
 

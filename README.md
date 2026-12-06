@@ -64,3 +64,7 @@ node tests/examples-browser.cjs
 ## ChatGPTで制作した試作の共有
 
 [content-packages/](content-packages/README.md) にコンテンツごとの仕様・データ・参照実装・画像を保存できます。必要なファイルだけをGitHubで共有し、コミットSHAとディレクトリを指定して統合を依頼します。制作・統合の規約は [AGENTS.md](AGENTS.md) を参照してください。
+
+## 制作スタジオ（P0開発中・ローカル専用）
+
+ローカルサーバーで `/studio/` を開きます。本文・数式・図・制作予約を編集し、JSONファイルに保存/再読込できます。現時点ではP0の最初の実装で、公開用書出しや数式単位の編集は未完了です。制作画面はGitHub Pagesへ配信しません。[仕様と進捗](content-packages/authoring-studio/progress.md)を参照してください。

@@ -25,7 +25,7 @@
 
 同じサイト内なら対象ディレクトリをそのまま使い、配置ブロックを移動するだけでよい。運動の例を `fibers.html` に移す場合も他の例を変更しない。ページ階層に応じてCSS・module・共通MathJax入口の相対パスだけを調整する。
 
-別サイトへ持ち出す場合は、対象ディレクトリに加えて `assets/math.js` と `assets/vendor/mathjax-3.2.2/` 全体（LICENSEを含む）を同じ相対関係で持ち出す。既存の `assets/style.css` は単独ページの余白・文字等に使用しているため、見た目を維持する場合はこれも含める。独自の数式レンダラに置き換えない。数式規約は [AGENTS.md](../../AGENTS.md)、参照元と差異は [統合記録](../../docs/issue-2-integration.md) を読む。
+別サイトへ持ち出す場合は、対象ディレクトリに加えて `assets/math.js` と `assets/vendor/mathjax-3.2.2/` 全体（LICENSEを含む）を同じ相対関係で持ち出す。既存の `assets/style.css` は単独ページの余白・文字等に使用しているため、見た目を維持する場合はこれも含める。独自の数式レンダラに置き換えない。数式規約は [共通数式描画](../../docs/math-rendering.md)、参照元と差異は [統合記録](../../docs/issue-2-integration.md) を読む。
 
 ## 削除
 

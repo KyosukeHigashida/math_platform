@@ -1,53 +1,26 @@
-# 数学コンテンツの制作規約
+# 数学の余白の作業ガイド
 
-新規制作・改修の前にこのファイルを読むこと。サイトは静的HTML/CSS/JavaScriptで構成し、手書きの目次を `index.html` に置く。個別教材は独立HTMLに置く。
+静的HTML/CSS/JavaScriptの教材サイト。手書きの目次は `index.html`、各教材は独立HTMLに置く。新しい依存・汎用基盤は、作業上の必要性が確認できたときに検討する。各作業では次の該当文書と対象ファイルを読む。
+
+| 作業 | 参照する正本 |
+| --- | --- |
+| 数学的な文章 | 対象教材とその参照パッケージ、[数式描画](docs/math-rendering.md) |
+| 図・アニメーション | [数式描画](docs/math-rendering.md)のSVG・Canvas・動的更新、対象教材と参照実装 |
+| インタラクティブ | [独立配置・移植・削除](assets/examples/README.md)、[数式描画](docs/math-rendering.md)、対象パッケージ |
+| 制作スタジオ | [現行の要件](content-packages/authoring-studio/requirements.md)と[現在地](content-packages/authoring-studio/progress.md)。画面操作の改修では[操作設計](content-packages/authoring-studio/interaction-design.md) |
+| 保存・公開基盤 | [構成と境界](docs/architecture.md)、[開発・公開手順](docs/development.md)。保存変更ではスタジオの現行要件も参照 |
+| テスト・品質管理 | [テストの入口](docs/development.md#テスト)と、スタジオ画面では[独立レビューとA/B/C](content-packages/authoring-studio/independent-review/README.md) |
+| ChatGPTとの成果物共有 | [共有・統合規約](content-packages/README.md)と対象パッケージ |
+
+## 共通の約束
+
+- 数式は本文・図・動的表示を含めてLaTeXから共通 `SiteMath` で描画する。制作時は数式描画の正本に従う。
+- 作業前に現行要件と実装を照合する。著者の最新指示を優先し、重要な矛盾は記録する。[過去の記録](docs/history/README.md)は設計理由を追うために必要なときに開く。
+- スタジオに関する実装状況・検証・残作業は現在地へ反映する。実機IMEと自動操作の結果は区別する。画面改修では既存レビューで同じ教材を前後比較する。著者による明示承認のPRで承認画像と台帳を更新する。
+- 実原稿や制作指示の公開範囲を確認する。Pagesの試用画面と検証成果物には架空の固定教材を使う。
 
 ## 完了までの公開手順
 
 - ユーザーから別の指定がない限り、依頼された変更は実装・必要な検証・コミット・PR作成に続けて、CI成功とマージ可能な状態を確認し、mainへのマージ、GitHub Pagesのデプロイ成功確認まで行う。PR作成だけで完了扱いにせず、マージの再確認は求めない。
 - 失敗した検証や競合は解消してから進める。ブランチ保護や必須レビューは迂回しない。権限・必須承認などで進められない場合は、具体的な未完了操作と理由を報告する。
 - 完了報告には公開URLとデプロイ結果を含める。公開ページの確認が環境の通信制限等でできなかった場合は、Actionsの成功確認とは区別して記載する。
-
-## 数式は必ず共通MathJax処理を使う
-
-- 共通入口は `assets/math.js`。全ページで `<script src="assets/math.js" defer></script>` を読み込み、教材スクリプトはその後に置く。
-- MathJax **3.2.2** の同梱 `tex-svg.js`、内蔵 **MathJax TeX** 数学フォント、SVG出力に統一。マクロは共通設定の `tex.macros`（現在空）のみで定義。ページ独自のMathJax設定・別バージョン・数式エンジン・独自描画を導入しない。
-- 数学的な記号、集合要素の数字、単独変数を含むすべての可視数式はLaTeX入力にする。Unicode数式、`<i>x</i>`、SVG `<text>`、Canvas `fillText` 等で代用しない。日本語の説明文・目次番号・非表示のアクセシブルな説明は通常のテキストでよい。
-- インラインは `<span data-tex="x"></span>`。独立数式は `<div data-tex="f^{-1}(\{y\})" data-display="true"></div>`。デリミタは不要。要素内に手書きの数式や代替文字を置かない。HTML属性内の引用符等は適切にエスケープする。
-- SVGでは `<g class="math-label" data-tex="x" data-x="100" data-y="80" data-size="23"></g>` を使用。座標はSVGのユーザー単位、`data-y` はベースライン、サイズはemの大きさ。共通処理がMathJaxのSVGを挿入する。図形そのものや日本語ラベルは従来のSVGでよい。
-- Canvas・アニメーションを新設する場合も、共通処理で生成したSVGまたは共通処理を使うHTMLオーバーレイを用いる。通常の文字描画で数式を描かない。現在の教材にCanvasはなく、Canvas用基盤は追加しない。
-
-## 更新・エラー・検証
-
-- `await SiteMath.ready` 後に数式依存の操作を有効化する。
-- 更新は `await SiteMath.setTex(element, latex)`、新しい要素を追加したら `await SiteMath.render(root)` を呼ぶ。DOM変更の自動監視はない。JavaScriptの文字列内では `\\` または `String.raw` を使う。
-- `MathJax.tex2svgPromise` 等の直接呼び出しは共通ファイル内だけに限定。複数操作の非同期更新は教材側でも順序を保持する。生成済みSVGやMathMLを手編集しない。
-- 共通処理はエラー時にPromiseをrejectし、`SiteMath.errors` に記録し、`math-render-error` イベント・コンソール・画面上の通知に出す。失敗を隠す文字列フォールバックは禁止。
-- 通常コンテンツで `SiteMath.errors.length === 0`、すべての `[data-tex]` が `data-math-state="ready"`、`merror` がないことを確認する。本文・図の見た目、インライン/独立数式、全操作、連打、キーボード、狭い画面を確認する。
-- 無効なLaTeXとエンジン読み込み失敗は、別の検証ページで意図的に注入して検出経路を確認する。期待した失敗を通常コンテンツのエラーと混同しない。
-- `assets/vendor/mathjax-3.2.2/` のLICENSEを公開物に含める。バージョン更新時は一括更新し、同梱元・ハッシュを記録して再検証する。
-
-## ChatGPTとのコンテンツ共有・統合
-
-共有成果物は `content-packages/<コンテンツ名>/` に保存する。統合前に [共有方式](content-packages/README.md) と対象パッケージを読むこと。`spec.md`、`model.json`、`prototype.html`、`preview.png` は必要なものだけを用意し、共通スキーマは要求しない。
-
-- 実行可能な参照実装がある場合は、まず実行して優先的に参照する。数学的な意味とインタラクションを維持し、ビジュアルやアニメーションを独断で変更しない。
-- 元の参照実装は原則として保存し、統合先を分ける。参照元のコミットSHAとディレクトリを記録する。
-- 本サイトに統合する数式は、上記の共通 `SiteMath` 規約を守る。試作独自の数式レンダラを本番へ持ち込まない。
-- 仕様と参照実装の矛盾は具体的な箇所と影響を報告し、黙って解釈を決めない。
-- 参照実装と統合先の差異、その理由、比較検証の結果を依頼者へ報告する。再現用の記録は対象の `spec.md` またはコミット/PR説明に残す。
-- 今回の仕組みに自動変換・汎用描画・独自DSL・JSON汎用解釈・DB・自動エージェント連携を追加しない。中間表現の設計は、実際の成果物から共通性が確認できてから検討する。
-
-## 数学制作スタジオ
-
-制作スタジオに関係する作業では、必ず `content-packages/authoring-studio/spec.md` と同ディレクトリの `progress.md`、`review-2026-12-07.md` を読み、設計判断・検証・未完了項目・次の作業を更新する。長期構想と現在のP0を区別し、制作指示や未完成の編集画面を公開成果物へ含めない。
-
-直近の優先順位・受入条件はレビュー文書を優先し、長期構想はspec.mdに維持する。保存の成功表示とディスクの一致を検証し、Firefox/Linux・実機IMEの未検証を自動テスト成功と混同しない。
-
-画面レビューの設計、撮影条件、結果の取得、基準画像の承認方法は [制作スタジオの独立レビュー](content-packages/authoring-studio/independent-review/README.md) を参照する。公開する試用画面とレポートには架空の固定教材だけを使い、著者が承認するまで候補画像を基準として扱わない。
-
-制作スタジオの画面作業では [UI品質改善指示](content-packages/authoring-studio/ui-quality-review.md) を直近の優先順位として扱う。同じ教材を変更前後で撮影・目視比較し、著者が承認するまで基準候補として扱う。
-
-執筆操作を改修する際は [制作スタジオの操作設計](content-packages/authoring-studio/interaction-design.md) も参照する。原稿を開く、数式に続けて書く、図を配置する、保存して閲覧する一連の操作を通して検証する。
-
-視覚的回帰テストは A（不変条件）・B（著者承認済み基準）・C（開発中の候補）で扱う。必須チェック、比較範囲、承認PRの手順は [視覚回帰テストの運用](content-packages/authoring-studio/independent-review/README.md#基準画像を承認する) を参照する。正式な承認記録と画像は、著者の明示承認に基づくPRでだけ更新する。

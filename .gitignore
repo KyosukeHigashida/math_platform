@@ -1,8 +1,11 @@
-# Generated GitHub Pages artifact
+# Generated Pages and review artifacts
 /_site/
-# Local manuscripts and healthy backups (explicit commit required for sharing)
-/studio/drafts/
-**/__pycache__/
 /_studio-review/
-/tests/studio-review/node_modules/
 /_studio-probes/
+
+# Local manuscripts, server lock, and backups
+/studio/drafts/
+
+# Local test dependencies and Python cache
+/tests/studio-review/node_modules/
+**/__pycache__/

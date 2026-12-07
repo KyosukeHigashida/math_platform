@@ -24,7 +24,7 @@ h2 { font-size: 20px; line-height: 1.6; font-weight: 600; }
 .explanation { margin-bottom: 30px; }
 .definition { margin-top: 22px; }
 .formula { font-size: 21px; }
-.definition > span:last-child { font-size: 14px; color: var(--muted); }
+.definition > span:last-child { display: block; margin-top: 8px; font-size: 14px; color: var(--muted); }
 .explorer { border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
 .explorer-top { padding: 22px 24px 0; }
 .explorer-top h2 { font-size: 17px; }
@@ -68,11 +68,10 @@ h2 { font-size: 20px; line-height: 1.6; font-weight: 600; }
   .formula { font-size: 19px; }
 }
 
-/* All visible mathematical labels are MathJax SVG, including diagram labels. */
 .contents { margin: 36px 0 72px; }
 .contents ol { padding-left: 1.7em; margin-top: 16px; }
 .contents li { padding: 6px 0; }
-.definition > span:last-child { display: block; margin-top: 8px; }
+/* All visible mathematical labels are MathJax SVG, including diagram labels. */
 [data-display="true"] { overflow-x: auto; }
 mjx-container[display="true"] { margin: .5em 0 !important; text-align: left !important; }
 .math-label { color: var(--ink); }

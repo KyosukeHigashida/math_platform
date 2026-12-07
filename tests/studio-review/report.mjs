@@ -1,5 +1,6 @@
 import { readFile, writeFile, mkdir, copyFile } from "node:fs/promises";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { evaluateVisual } from "./visual.mjs";
 
 const out = path.resolve(process.env.REVIEW_OUTPUT || "_studio-review");
@@ -75,7 +76,11 @@ await writeFile(
 );
 
 if (prior) {
-  await mkdir(path.join(out, "before"), { recursive: true });
+  const candidateComparisons = new Map(
+    visual.comparisons
+      .filter(({ category }) => category === "C")
+      .map((comparison) => [comparison.image, comparison]),
+  );
   for (const previous of prior.cases) {
     const current = result.cases.find(
       (entry) =>
@@ -93,6 +98,7 @@ if (prior) {
       profile: current.profile,
       firstBlockY: [previousEdit.blocks[0].y, currentEdit.blocks[0].y],
       width: [previousEdit.article.width, currentEdit.article.width],
+      geometryChanged: !isDeepStrictEqual(previous.measurements, current.measurements),
       images: [],
     };
     for (const state of ["edit", "settings"]) {
@@ -103,16 +109,22 @@ if (prior) {
         !current.screenshots.includes(source)
       )
         continue;
-      try {
-        await copyFile(
-          path.join(priorDirectory, source),
-          path.join(out, "before", name),
-        );
-      } catch (error) {
-        if (error.code !== "ENOENT") throw error;
-        continue;
+      const comparison = candidateComparisons.get(source);
+      let previousImage = comparison?.identical ? source : comparison?.previous;
+      if (!previousImage) {
+        previousImage = `before/${name}`;
+        try {
+          await mkdir(path.join(out, "before"), { recursive: true });
+          await copyFile(
+            path.join(priorDirectory, source),
+            path.join(out, previousImage),
+          );
+        } catch (error) {
+          if (error.code !== "ENOENT") throw error;
+          continue;
+        }
       }
-      pair.images.push({ state, before: `before/${name}`, after: source });
+      pair.images.push({ state, before: previousImage, after: source });
     }
     before.cases.push(pair);
   }
@@ -123,6 +135,16 @@ await writeFile(
 );
 
 if (process.env.GITHUB_ACTIONS && before.cases.length) {
+  const compared = visual.comparisons.filter(({ category }) => category === "C");
+  const changed = compared.filter(({ diff }) => diff);
+  const changedGeometry = before.cases.filter(({ geometryChanged }) => geometryChanged);
+  console.log(
+    `::notice title=Candidate image comparison::${before.sha} → ${result.sha}: same environment ${visual.candidateEnvironmentMatches}; ${compared.length} images compared, ${changed.length} differences; ${changedGeometry.length}/${before.cases.length} measured profiles changed.`,
+  );
+  for (const { image } of changed.slice(0, 10))
+    console.log(`::notice title=Candidate image difference::${image}`);
+  for (const { engine, profile } of changedGeometry)
+    console.log(`::notice title=Candidate geometry difference::${engine}/${profile}`);
   for (const pair of before.cases) {
     console.log(
       `::notice title=Manuscript layout comparison::${pair.engine}/${pair.profile} first block y ${pair.firstBlockY.map(Math.round).join(" → ")} px, article width ${pair.width.map(Math.round).join(" → ")} px`,

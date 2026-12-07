@@ -5,20 +5,23 @@ export function el(tag, text) {
   if (text !== undefined) node.textContent = text;
   return node;
 }
-export function inline(root, nodes) {
+export function inlineMath(tex) {
+  const span = el("span");
+  span.dataset.inlineMath = tex;
+  span.dataset.tex = tex;
+  span.className = "inline-math";
+  span.contentEditable = "false";
+  span.tabIndex = 0;
+  span.setAttribute("role", "button");
+  span.setAttribute("aria-label", "数式を編集: " + tex);
+  return span;
+}
+
+function inline(root, nodes) {
   root.replaceChildren();
   for (const n of nodes) {
-    if (n.type === "math") {
-      const span = el("span");
-      span.dataset.inlineMath = n.text;
-      span.dataset.tex = n.text;
-      span.className = "inline-math";
-      span.contentEditable = "false";
-      span.tabIndex = 0;
-      span.setAttribute("role", "button");
-      span.setAttribute("aria-label", "数式を編集: " + n.text);
-      root.append(span);
-    } else
+    if (n.type === "math") root.append(inlineMath(n.text));
+    else
       root.append(
         n.type === "strong"
           ? el("strong", n.text)

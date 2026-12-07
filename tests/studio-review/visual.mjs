@@ -64,8 +64,11 @@ export async function readApprovals(directory) {
 }
 
 async function compare({ file, previousPath, out, category, reference }) {
-  const oldImage = PNG.sync.read(await readFile(previousPath));
-  const newImage = PNG.sync.read(await readFile(path.join(out, file)));
+  const oldBytes = await readFile(previousPath);
+  const newBytes = await readFile(path.join(out, file));
+  const identical = oldBytes.equals(newBytes);
+  const oldImage = PNG.sync.read(oldBytes);
+  const newImage = identical ? oldImage : PNG.sync.read(newBytes);
   const width = Math.max(oldImage.width, newImage.width);
   const height = Math.max(oldImage.height, newImage.height);
   const resized =
@@ -76,6 +79,9 @@ async function compare({ file, previousPath, out, category, reference }) {
     PNG.bitblt(image, padded, 0, 0, image.width, image.height, 0, 0);
     return padded.data;
   }
+  const comparison = { image: file, category, reference, identical };
+  if (identical) return { ...comparison, pixels: 0, ratio: 0, resized: false };
+
   const diff = new PNG({ width, height });
   const pixels = pixelmatch(
     pad(oldImage),
@@ -85,14 +91,7 @@ async function compare({ file, previousPath, out, category, reference }) {
     height,
     { threshold: 0.1 },
   );
-  const comparison = {
-    image: file,
-    category,
-    reference,
-    pixels,
-    ratio: pixels / (width * height),
-    resized,
-  };
+  Object.assign(comparison, { pixels, ratio: pixels / (width * height), resized });
   if (pixels || resized) {
     const directory = category === "B" ? "approved" : "candidate-before";
     comparison.previous = `${directory}/${path.basename(file)}`;

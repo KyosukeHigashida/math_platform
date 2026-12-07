@@ -120,10 +120,16 @@ jobs:
           export TEST_URL=http://127.0.0.1:3002/
           export NODE_PATH="$PWD/tests/studio-review/node_modules"
           export CHROMIUM_PATH="$(node -p 'require("playwright").chromium.executablePath()')"
-          node tests/studio.cjs
-          node tests/browser.cjs
-          node tests/sets.cjs
-          node tests/examples-browser.cjs
+          functional_status=0
+          for suite in studio browser sets examples-browser; do
+            test_log="/tmp/studio-functional-$suite.log"
+            if ! node "tests/$suite.cjs" >"$test_log" 2>&1; then
+              functional_status=1
+              SUITE="$suite" TEST_LOG="$test_log" node -e 'const text = require("node:fs").readFileSync(process.env.TEST_LOG, "utf8"); console.log("::error title=" + process.env.SUITE + "::" + text.slice(-3600).replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A"))'
+            fi
+            cat "$test_log"
+          done
+          exit "$functional_status"
       - name: Capture studio screens and compare approved images
         if: '!cancelled()'
         env:

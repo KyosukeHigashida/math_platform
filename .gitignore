@@ -1,2 +1,5 @@
 # Generated GitHub Pages artifact
 /_site/
+# Local manuscripts and healthy backups (explicit commit required for sharing)
+/studio/drafts/
+**/__pycache__/

@@ -75,7 +75,11 @@ await writeFile(
 );
 
 if (prior) {
-  await mkdir(path.join(out, "before"), { recursive: true });
+  const candidateComparisons = new Map(
+    visual.comparisons
+      .filter(({ category }) => category === "C")
+      .map((comparison) => [comparison.image, comparison]),
+  );
   for (const previous of prior.cases) {
     const current = result.cases.find(
       (entry) =>
@@ -103,16 +107,22 @@ if (prior) {
         !current.screenshots.includes(source)
       )
         continue;
-      try {
-        await copyFile(
-          path.join(priorDirectory, source),
-          path.join(out, "before", name),
-        );
-      } catch (error) {
-        if (error.code !== "ENOENT") throw error;
-        continue;
+      const comparison = candidateComparisons.get(source);
+      let previousImage = comparison?.identical ? source : comparison?.previous;
+      if (!previousImage) {
+        previousImage = `before/${name}`;
+        try {
+          await mkdir(path.join(out, "before"), { recursive: true });
+          await copyFile(
+            path.join(priorDirectory, source),
+            path.join(out, previousImage),
+          );
+        } catch (error) {
+          if (error.code !== "ENOENT") throw error;
+          continue;
+        }
       }
-      pair.images.push({ state, before: `before/${name}`, after: source });
+      pair.images.push({ state, before: previousImage, after: source });
     }
     before.cases.push(pair);
   }
@@ -123,6 +133,14 @@ await writeFile(
 );
 
 if (process.env.GITHUB_ACTIONS && before.cases.length) {
+  const compared = visual.comparisons.filter(({ category }) => category === "C");
+  const changed = compared.filter(({ diff }) => diff).length;
+  const moved = before.cases.filter(
+    ({ firstBlockY, width }) => firstBlockY[0] !== firstBlockY[1] || width[0] !== width[1],
+  ).length;
+  console.log(
+    `Candidate comparison ${before.sha} → ${result.sha}: same environment ${visual.candidateEnvironmentMatches}; ${compared.length} images compared, ${changed} differences, ${moved}/${before.cases.length} edit layout summaries changed.`,
+  );
   for (const pair of before.cases) {
     console.log(
       `::notice title=Manuscript layout comparison::${pair.engine}/${pair.profile} first block y ${pair.firstBlockY.map(Math.round).join(" → ")} px, article width ${pair.width.map(Math.round).join(" → ")} px`,

@@ -48,4 +48,6 @@
 
 制作スタジオの画面作業では [UI品質改善指示](content-packages/authoring-studio/ui-quality-review.md) を直近の優先順位として扱う。同じ教材を変更前後で撮影・目視比較し、著者が承認するまで基準候補として扱う。
 
+執筆操作を改修する際は [制作スタジオの操作設計](content-packages/authoring-studio/interaction-design.md) も参照する。原稿を開く、数式に続けて書く、図を配置する、保存して閲覧する一連の操作を通して検証する。
+
 視覚的回帰テストは A（不変条件）・B（著者承認済み基準）・C（開発中の候補）で扱う。必須チェック、比較範囲、承認PRの手順は [視覚回帰テストの運用](content-packages/authoring-studio/independent-review/README.md#基準画像を承認する) を参照する。正式な承認記録と画像は、著者の明示承認に基づくPRでだけ更新する。

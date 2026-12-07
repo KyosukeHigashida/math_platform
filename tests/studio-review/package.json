@@ -1,0 +1,11 @@
+{
+  "name": "studio-review",
+  "version": "1.0.0",
+  "description": "",
+  "dependencies": {
+    "pixelmatch": "7.1.0",
+    "playwright": "1.58.2",
+    "pngjs": "7.0.0"
+  },
+  "private": true
+}

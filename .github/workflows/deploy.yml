@@ -11,8 +11,61 @@ permissions:
   contents: read
 
 jobs:
+  studio-review:
+    runs-on: ubuntu-24.04
+    container: mcr.microsoft.com/playwright:v1.58.2-noble@sha256:65cefd09a5e943921ecd3a6e5414c603db2eb161e9eb48f2e2ccc63486dc7dc0
+    env:
+      REVIEW_PLATFORM: playwright-1.58.2-noble-amd64
+      REVIEW_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.REVIEW_SHA }}
+      - name: Install locked review tools and Japanese fonts
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq fonts-noto-cjk=1:20220127+repack1-1
+          npm ci --prefix tests/studio-review --ignore-scripts
+      - name: Capture studio screens and compare approved images
+        run: |
+          python3 studio/server.py --port 3002 --drafts /tmp/studio-review-drafts &
+          studio_pid=$!
+          trap 'kill "$studio_pid"' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:3002/api/drafts >/dev/null; then break; fi
+            sleep 1
+          done
+          capture_status=0
+          compare_status=0
+          node tests/studio-review/capture.mjs || capture_status=$?
+          node tests/studio-review/report.mjs || compare_status=$?
+          if [ -f _studio-review/review.md ]; then cat _studio-review/review.md >> "$GITHUB_STEP_SUMMARY"; fi
+          test "$capture_status" -eq 0 && test "$compare_status" -eq 0
+      - name: Upload review evidence and baseline candidates
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: studio-review
+          path: _studio-review/
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Verify the shared UI under the Pages subpath
+        run: |
+          mkdir -p /tmp/demo/math_platform
+          cp -R assets /tmp/demo/math_platform/
+          python3 tests/studio-review/stage-demo.py /tmp/demo/math_platform
+          python3 -m http.server 3016 --bind 127.0.0.1 --directory /tmp/demo &
+          demo_pid=$!
+          trap 'kill "$demo_pid"' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:3016/math_platform/studio-review/ >/dev/null; then break; fi
+            sleep 1
+          done
+          node tests/studio-review/demo.mjs
+
   build:
     runs-on: ubuntu-latest
+    needs: studio-review
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -36,6 +89,13 @@ jobs:
           test -s _site/fibers.html
           test -s _site/assets/vendor/mathjax-3.2.2/tex-svg.js
           test -s _site/assets/vendor/mathjax-3.2.2/LICENSE
+          python3 tests/studio-review/stage-demo.py _site
+
+      - name: Add review evidence to Pages
+        uses: actions/download-artifact@v4
+        with:
+          name: studio-review
+          path: _site/review-results
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3

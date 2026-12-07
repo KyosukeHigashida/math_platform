@@ -1,0 +1,82 @@
+{
+  "version": 2,
+  "blocks": [
+    {
+      "id": "heading",
+      "type": "heading",
+      "layout": "full",
+      "content": [
+        {
+          "type": "text",
+          "text": "写像とファイバー — レビュー用教材"
+        }
+      ]
+    },
+    {
+      "id": "intro",
+      "type": "paragraph",
+      "layout": "full",
+      "content": [
+        {
+          "type": "text",
+          "text": "集合を対応させる規則を考えます。写像 "
+        },
+        {
+          "type": "math",
+          "text": "f\\colon X\\to Y"
+        },
+        {
+          "type": "text",
+          "text": " では、各元に行き先がただ一つ決まります。"
+        },
+        {
+          "type": "strong",
+          "text": "行き先を固定して、元をたどる"
+        },
+        {
+          "type": "text",
+          "text": " と、異なる元を一緒に考えられます。画面幅を変え、数式の前後で文章が自然に折り返されるかを確認してください。"
+        }
+      ]
+    },
+    {
+      "id": "definition",
+      "type": "formula",
+      "layout": "full",
+      "text": "f^{-1}(\\{y\\})=\\{x\\in X\\mid f(x)=y\\}"
+    },
+    {
+      "id": "explanation",
+      "type": "paragraph",
+      "layout": "full",
+      "space": 12,
+      "content": [
+        {
+          "type": "text",
+          "text": "同じ結果へ写る対象を集めると、その結果に対応するファイバーが得られます。同じ結果へ写る対象を集めると、その結果に対応するファイバーが得られます。同じ結果へ写る対象を集めると、その結果に対応するファイバーが得られます。同じ結果へ写る対象を集めると、その結果に対応するファイバーが得られます。同じ結果へ写る対象を集めると、その結果に対応するファイバーが得られます。同じ結果へ写る対象を集めると、その結果に対応するファイバーが得られます。同じ結果へ写る対象を集めると、その結果に対応するファイバーが得られます。同じ結果へ写る対象を集めると、その結果に対応するファイバーが得られます。同じ結果へ写る対象を集めると、その結果に対応するファイバーが得られます。"
+        }
+      ]
+    },
+    {
+      "id": "puzzle",
+      "type": "interactive",
+      "layout": "half",
+      "ref": "slide-puzzle",
+      "state": "ready"
+    },
+    {
+      "id": "school",
+      "type": "interactive",
+      "layout": "half",
+      "ref": "school",
+      "state": "ready"
+    },
+    {
+      "id": "reservation",
+      "type": "reservation",
+      "layout": "full",
+      "height": 160,
+      "instructions": "公開レビュー用の架空の制作メモ。ここに小さな概念図を置く想定です。"
+    }
+  ]
+}

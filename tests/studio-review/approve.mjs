@@ -126,6 +126,13 @@ try {
 
   const branch = `review/approve-${runId}-${Date.now()}`;
   command("git", "pull", "--ff-only", "origin", "main");
+  if (
+    command("git", "rev-parse", "HEAD") !==
+    command("git", "rev-parse", "origin/main")
+  )
+    throw new Error(
+      "ローカル main に未公開コミットがあるため、承認専用PRを分離できません",
+    );
   // Re-read after updating main so a recent approval of another image is preserved.
   const updated = await readApprovals(baselineDirectory);
   for (const { file } of changes) updated[file] = images[file];

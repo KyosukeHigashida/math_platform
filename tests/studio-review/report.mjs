@@ -8,10 +8,12 @@ const result = JSON.parse(await readFile(path.join(out, "results.json")));
 // Historical comparison evidence is separate from the approved baseline.
 const priorDirectory = process.env.REVIEW_PRIOR || "/tmp/studio-prior-review";
 let prior;
+let priorWarning;
 try {
   prior = JSON.parse(await readFile(path.join(priorDirectory, "results.json")));
 } catch (error) {
-  if (error.code !== "ENOENT") throw error;
+  if (error.code !== "ENOENT")
+    priorWarning = `比較元を読み込めません: ${error.message}`;
 }
 const before = {
   sha: prior?.sha ?? null,
@@ -101,10 +103,15 @@ if (prior) {
         !current.screenshots.includes(source)
       )
         continue;
-      await copyFile(
-        path.join(priorDirectory, source),
-        path.join(out, "before", name),
-      );
+      try {
+        await copyFile(
+          path.join(priorDirectory, source),
+          path.join(out, "before", name),
+        );
+      } catch (error) {
+        if (error.code !== "ENOENT") throw error;
+        continue;
+      }
       pair.images.push({ state, before: `before/${name}`, after: source });
     }
     before.cases.push(pair);
@@ -145,6 +152,7 @@ const lines = [
     ? ["- 比較元と撮影環境が異なります"]
     : []),
   ...visual.candidateWarnings.map((warning) => `- ${warning}`),
+  ...(priorWarning ? [`- ${priorWarning}`] : []),
   "",
   "編集・閲覧は全ページ、操作中の画面はビューポートを撮影。保存失敗と競合は意図的に発生させています。",
   "",

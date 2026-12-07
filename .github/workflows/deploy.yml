@@ -42,7 +42,7 @@ jobs:
           node tests/studio-review/report.mjs || compare_status=$?
           if [ -f _studio-review/review.md ]; then cat _studio-review/review.md >> "$GITHUB_STEP_SUMMARY"; fi
           if [ -f _studio-review/results.json ]; then
-            jq -r '.cases[] | (.engine + " " + .profile) as $case | (.issues[]?, .errors[]?.message) | "::error::" + $case + " " + (split("\n")[0])' _studio-review/results.json
+            node -e 'for (const c of require("./_studio-review/results.json").cases) for (const message of [...c.issues, ...c.errors.map(e => e.message)]) console.log("::error::" + c.engine + " " + c.profile + " " + message.split("\n")[0])'
           fi
           test "$capture_status" -eq 0 && test "$compare_status" -eq 0
       - name: Upload review evidence and baseline candidates

@@ -342,6 +342,9 @@ html {
   padding: 20px;
 }
 
+[data-studio-review] .review-label {
+  display: inline;
+}
 [data-studio-review] .review-banner {
   display: block;
   padding: 9px;

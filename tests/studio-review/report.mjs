@@ -156,6 +156,14 @@ await writeFile(
   JSON.stringify(before, null, 2) + "\n",
 );
 
+if (process.env.GITHUB_ACTIONS && before.cases.length) {
+  for (const pair of before.cases) {
+    console.log(
+      `::notice title=Manuscript layout comparison::${pair.engine}/${pair.profile} first block y ${pair.firstBlockY.map(Math.round).join(" → ")} px, article width ${pair.width.map(Math.round).join(" → ")} px`,
+    );
+  }
+}
+
 const lines = [
   "# 制作スタジオの画面レビュー",
   "",

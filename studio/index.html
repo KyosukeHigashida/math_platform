@@ -3,22 +3,43 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="icon" href="data:," />
     <title>数学制作スタジオ</title>
     <link rel="stylesheet" href="../assets/style.css" />
     <link rel="stylesheet" href="style.css" />
     <script src="../assets/math.js" defer></script>
   </head>
   <body>
+    <p class="review-banner" hidden>
+      <strong>制作スタジオのレビュー用デモ</strong>。架空の教材を編集できます。保存はこのタブ内の試行で、再読み込みすると初期状態に戻ります。
+      <a href="../review-results/">自動レビュー結果</a>
+    </p>
+    <div class="studio-controls">
     <header>
       <strong>数学制作スタジオ</strong><button id="save">保存 Ctrl+S</button
       ><button id="mode">原稿を閲覧する</button
       ><span id="status" role="status">原稿を開くか新規作成してください</span
       ><small id="save-path">保存先未選択</small>
     </header>
+    <nav id="tools" aria-label="編集操作">
+      <select id="kind" aria-label="追加する内容">
+        <option value="paragraph">段落</option>
+        <option value="heading">見出し</option>
+        <option value="formula">独立数式</option>
+        <option value="image">画像</option>
+        <option value="interactive">既存図</option>
+        <option value="reservation">制作予約</option></select
+      ><button id="add-before">選択の前に追加</button
+      ><button id="add">選択の後に追加</button
+      ><button id="insert-math">数式を挿入</button
+      ><button id="strong">太字</button><button id="undo">取り消す</button
+      ><button id="redo">やり直す</button>
+    </nav>
+    </div>
     <section class="reading-guide">
       <details open>
         <summary>原稿を開く・保存する</summary>
-        <p>
+        <p class="local-save-help">
           初めて使うときは「新規原稿」。以後は同じファイルに自動保存します。保存失敗・競合が出た場合は原稿を閉じずに確認してください。
         </p>
         <div class="file-actions">
@@ -32,10 +53,10 @@
           ><button id="restore-backup">直前のバックアップを開く</button>
         </div>
         <p id="directory"></p>
-        <p>
+        <p class="local-save-help">
           ファイルは手元のディスクが正本です。GitHubで共有するには別途commit/pushが必要です。自動pushはしません。
         </p>
-        <details>
+        <details class="local-save-help">
           <summary>JSONの取込み・手動バックアップ</summary>
           <button id="open">原稿JSONを取り込む</button
           ><button id="export">JSONバックアップを書き出す</button>
@@ -65,20 +86,6 @@
       </p>
       <button id="reload-disk">ディスク版を開く</button>
     </div>
-    <nav id="tools" aria-label="編集操作">
-      <select id="kind" aria-label="追加する内容">
-        <option value="paragraph">段落</option>
-        <option value="heading">見出し</option>
-        <option value="formula">独立数式</option>
-        <option value="image">画像</option>
-        <option value="interactive">既存図</option>
-        <option value="reservation">制作予約</option></select
-      ><button id="add-before">選択の前に追加</button
-      ><button id="add">選択の後に追加</button
-      ><button id="insert-math">数式を挿入</button
-      ><button id="strong">太字</button><button id="undo">取り消す</button
-      ><button id="redo">やり直す</button>
-    </nav>
     <main class="article" id="document"></main>
     <aside id="inspector">
       <details>

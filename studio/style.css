@@ -1,8 +1,10 @@
-header {
+.studio-controls {
   position: sticky;
   top: 0;
   background: #fff;
   z-index: 2;
+}
+header {
   padding: 12px;
   border-bottom: 1px solid #dce1db;
   display: flex;
@@ -33,10 +35,6 @@ button {
   font-size: 14px;
 }
 #tools {
-  position: sticky;
-  top: 100px;
-  background: #fff;
-  z-index: 1;
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
@@ -157,13 +155,18 @@ dialog textarea {
   .block {
     margin-block: 24px !important;
   }
-  header {
-    position: static;
-  }
-  #tools {
-    top: 0;
+  .studio-controls {
     position: static;
   }
 }
 
 .content.textual { white-space: pre-wrap; }
+
+[data-studio-review] .review-banner {
+  display: block;
+  padding: 10px 16px;
+  background: #edf4ee;
+}
+[data-studio-review] .local-save-help {
+  display: none;
+}

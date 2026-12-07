@@ -3,6 +3,13 @@ import { Storage } from "./storage.js";
 import { Renderer, el } from "./render.js";
 import { examples } from "./registry.js";
 const $ = (s) => document.querySelector(s);
+const review = document.body.hasAttribute("data-studio-review")
+  ? await import("./review-storage.js")
+  : null;
+const StorageBackend = review?.ReviewStorage ?? Storage;
+function rememberDraft(name) {
+  if (!review) localStorage.setItem("studio-last", name);
+}
 let doc = newDocument(),
   viewing = false,
   selected = doc.blocks[1].id,
@@ -13,7 +20,7 @@ let doc = newDocument(),
   selection = null,
   formulaTarget = null,
   switchingDraft = false;
-const storage = new Storage(
+const storage = new StorageBackend(
   () => doc,
   (state, detail, path) => {
     $("#status").textContent = [state, detail].filter(Boolean).join(" — ");
@@ -524,7 +531,7 @@ async function openDraft(name) {
     renderer.destroy();
     await render();
     properties();
-    localStorage.setItem("studio-last", name);
+    rememberDraft(name);
     if (value.version === 1) {
       notice(
         "旧原稿を読み込みました。編集後の保存でversion 2へ移行し、旧版はバックアップに残ります。",
@@ -556,7 +563,7 @@ $("#new").onclick = () =>
       notice("新規作成に失敗しました。原稿名を確認してください。");
       return;
     }
-    localStorage.setItem("studio-last", storage.name);
+    rememberDraft(storage.name);
     history = [];
     future = [];
     selected = doc.blocks[1].id;
@@ -570,7 +577,7 @@ $("#save-as").onclick = () =>
     const name = prompt("別名で保存（英数字・ハイフン）");
     if (name) {
       if (await storage.saveAs(name.endsWith(".json") ? name : name + ".json"))
-        localStorage.setItem("studio-last", storage.name);
+        rememberDraft(storage.name);
       refresh();
     }
   });
@@ -652,7 +659,7 @@ await SiteMath.ready;
 await render();
 properties();
 await refresh();
-const last = localStorage.getItem("studio-last");
+const last = review ? review.sampleName : localStorage.getItem("studio-last");
 if (last && [...$("#drafts").options].some((o) => o.value === last)) {
   $("#drafts").value = last;
   await changeDraft(() => openDraft(last));

@@ -11,8 +11,70 @@ permissions:
   contents: read
 
 jobs:
+  studio-review:
+    runs-on: ubuntu-24.04
+    container:
+      image: mcr.microsoft.com/playwright:v1.58.2-noble@sha256:65cefd09a5e943921ecd3a6e5414c603db2eb161e9eb48f2e2ccc63486dc7dc0
+      options: --init --ipc=host
+    env:
+      REVIEW_PLATFORM: playwright-1.58.2-noble-amd64
+      REVIEW_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.REVIEW_SHA }}
+      - name: Install locked review tools and Japanese fonts
+        run: |
+          curl -fsSL --retry 3 'https://deb.debian.org/debian/pool/main/f/fonts-noto-cjk/fonts-noto-cjk_20220127+repack1-1_all.deb' -o /tmp/studio-review-noto.deb
+          echo '4a2515eb6db3978b897fef9709ed0d2b1f4c6c4df4d83d6c4ef65f71f1b1f502  /tmp/studio-review-noto.deb' | sha256sum -c -
+          dpkg -i /tmp/studio-review-noto.deb
+          npm ci --prefix tests/studio-review --ignore-scripts
+      - name: Capture studio screens and compare approved images
+        run: |
+          # Firefox expects the runner-provided home directory to be owned by
+          # the container user. Leave all other runner directories untouched.
+          chown "$(id -u):$(id -g)" /github/home
+          python3 studio/server.py --port 3002 --drafts /tmp/studio-review-drafts &
+          studio_pid=$!
+          trap 'kill "$studio_pid"' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:3002/api/drafts >/dev/null; then break; fi
+            sleep 1
+          done
+          capture_status=0
+          compare_status=0
+          node tests/studio-review/capture.mjs || capture_status=$?
+          node tests/studio-review/report.mjs || compare_status=$?
+          if [ -f _studio-review/review.md ]; then cat _studio-review/review.md >> "$GITHUB_STEP_SUMMARY"; fi
+          if [ -f _studio-review/results.json ]; then
+            node -e 'for (const c of require("./_studio-review/results.json").cases) for (const message of [...c.issues, ...c.errors.map(e => e.message)]) console.log("::error::" + c.engine + " " + c.profile + " " + message.replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A"))'
+          fi
+          test "$capture_status" -eq 0 && test "$compare_status" -eq 0
+      - name: Upload review evidence and baseline candidates
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: studio-review
+          path: _studio-review/
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Verify the shared UI under the Pages subpath
+        run: |
+          mkdir -p /tmp/demo/math_platform
+          cp -R assets /tmp/demo/math_platform/
+          python3 tests/studio-review/stage-demo.py /tmp/demo/math_platform
+          python3 -m http.server 3016 --bind 127.0.0.1 --directory /tmp/demo &
+          demo_pid=$!
+          trap 'kill "$demo_pid"' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:3016/math_platform/studio-review/ >/dev/null; then break; fi
+            sleep 1
+          done
+          node tests/studio-review/demo.mjs
+
   build:
     runs-on: ubuntu-latest
+    needs: studio-review
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -36,6 +98,13 @@ jobs:
           test -s _site/fibers.html
           test -s _site/assets/vendor/mathjax-3.2.2/tex-svg.js
           test -s _site/assets/vendor/mathjax-3.2.2/LICENSE
+          python3 tests/studio-review/stage-demo.py _site
+
+      - name: Add review evidence to Pages
+        uses: actions/download-artifact@v4
+        with:
+          name: studio-review
+          path: _site/review-results
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
@@ -63,3 +132,24 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
+
+      - name: Verify public review evidence without authentication
+        env:
+          SITE_URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          site="${SITE_URL%/}"
+          for i in $(seq 1 12); do
+            if curl -fsS --max-time 10 "$site/review-results/results.json" -o /tmp/studio-public.json &&
+               jq -e --arg sha "$GITHUB_SHA" '.sha == $sha and (.cases | length == 8)' /tmp/studio-public.json >/dev/null; then
+              break
+            fi
+            sleep 5
+          done
+          jq -e --arg sha "$GITHUB_SHA" '.sha == $sha and (.cases | length == 8)' /tmp/studio-public.json
+          curl -fsS "$site/studio-review/" -o /tmp/studio-public.html
+          grep -q 'data-studio-review' /tmp/studio-public.html
+          curl -fsS "$site/review-results/review.md" -o /tmp/studio-public.md
+          grep -Fq "$GITHUB_SHA" /tmp/studio-public.md
+          curl -fsS "$site/review-results/screenshots/firefox-mobile-edit.png" -o /tmp/studio-public.png
+          python3 -c "from pathlib import Path; assert Path('/tmp/studio-public.png').read_bytes().startswith(b'\\x89PNG\\r\\n\\x1a\\n')"
+          curl -fsS "$site/review-results/visual.json" | jq -e '.status'

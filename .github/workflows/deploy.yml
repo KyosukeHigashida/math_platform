@@ -57,12 +57,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Validate authoring persistence and models
-        run: |
-          python3 tests/studio-api.py
-          python3 tests/studio-restart.py
-          node tests/studio-storage.mjs
-          node tests/studio-model.mjs
-          node tests/examples-model.mjs
+        run: bash tests/run-functional.sh invariants
 
   studio-review:
     needs: studio-invariants
@@ -117,19 +112,7 @@ jobs:
             if curl -fsS http://127.0.0.1:3002/api/drafts >/dev/null; then break; fi
             sleep 1
           done
-          export TEST_URL=http://127.0.0.1:3002/
-          export NODE_PATH="$PWD/tests/studio-review/node_modules"
-          export CHROMIUM_PATH="$(node -p 'require("playwright").chromium.executablePath()')"
-          functional_status=0
-          for suite in studio browser sets examples-browser; do
-            test_log="/tmp/studio-functional-$suite.log"
-            if ! node "tests/$suite.cjs" >"$test_log" 2>&1; then
-              functional_status=1
-              SUITE="$suite" TEST_LOG="$test_log" node -e 'const text = require("node:fs").readFileSync(process.env.TEST_LOG, "utf8"); console.log("::error title=" + process.env.SUITE + "::" + text.slice(-3600).replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A"))'
-            fi
-            cat "$test_log"
-          done
-          exit "$functional_status"
+          bash tests/run-functional.sh browser
       - name: Capture studio screens and compare approved images
         if: '!cancelled()'
         env:

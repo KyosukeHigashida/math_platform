@@ -268,11 +268,6 @@ html {
   display: flex;
   align-items: center;
 }
-.studio-panel details {
-  margin-top: 14px;
-  border-top: 1px solid var(--studio-edge);
-  padding-top: 10px;
-}
 .studio-panel details > :is(p, .panel-actions) {
   margin-top: 9px;
 }
@@ -283,6 +278,7 @@ html {
   min-height: 64px;
   resize: vertical;
 }
+.studio-panel details,
 .block-actions {
   margin-top: 14px;
   border-top: 1px solid var(--studio-edge);

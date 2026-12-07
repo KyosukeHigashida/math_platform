@@ -86,3 +86,8 @@ aside p {
     grid-column: 1/-1;
   }
 }
+
+.reading-guide { width:min(820px, calc(100% - 36px)); margin:24px auto; padding-bottom:20px; border-bottom:1px solid #dce1db; }
+.reading-guide p, .reading-guide details { font-size:14px; margin-top:10px; }
+.reading-guide summary { cursor:pointer; }
+.reading-guide li { margin:8px 0; }

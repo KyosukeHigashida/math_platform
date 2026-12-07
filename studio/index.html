@@ -10,10 +10,23 @@
   />
   <script src="../assets/math.js" defer></script>
   <header>
-    <strong>数学制作スタジオ</strong><button id="open">ファイルを開く</button
-    ><button id="save">ファイルに保存</button><button id="mode">閲覧する</button
+    <strong>数学制作スタジオ</strong><button id="open">原稿JSONを開く</button
+    ><button id="save">ファイルに保存</button><button id="mode">原稿を閲覧する</button
     ><span id="status" role="status">未保存</span>
   </header>
+  <section class="reading-guide" aria-labelledby="reading-title">
+    <h2 id="reading-title">完成済みの教材を読む</h2>
+    <p>教材名を押すと別タブで開きます。本文・数式・図の操作をそのまま確認でき、編集中の原稿はこのタブに残ります。</p>
+    <ul>
+      <li><a href="../sets.html" target="_blank" rel="noopener">集合とは何か（別タブ）</a></li>
+      <li><a href="../fibers.html" target="_blank" rel="noopener">写像とファイバー（別タブ）</a></li>
+    </ul>
+    <p>ここで開くのは、このフォルダに保存された完成版です。完成版HTMLをスタジオで直接編集する機能はまだありません。</p>
+    <details><summary>保存した原稿・編集中の文章を見るには</summary>
+      <ol><li>以前保存した原稿は、上の「原稿JSONを開く」で選びます。</li><li>「原稿を閲覧する」を押すと、現在の原稿から編集用の操作欄を隠します。</li><li>「編集に戻る」で執筆を再開できます。原稿は「ファイルに保存」で保存してください。</li></ol>
+      <p>完成済み教材は上のリンク、スタジオで作った原稿はJSONファイルから開きます。閲覧への切替だけでは保存・公開されません。</p>
+    </details>
+  </section>
   <aside id="tools">
     <label
       >追加する内容

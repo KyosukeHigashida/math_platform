@@ -30,3 +30,7 @@ P0の最初の縦断実装。P0受入完了ではない。`studio/` はPages公�
 リポジトリ直下で `python3 -m http.server 3000 --bind 127.0.0.1`、`http://localhost:3000/studio/` を開く。保存データに制作指示が含まれるため、公開用ディレクトリへ置かない。
 
 検証済み: `node tests/studio.cjs` で本文変更、LaTeX再描画、閲覧切替、制作予約、JSONダウンロードと再読込、制作指示の閲覧非表示、390px幅、数式/JavaScriptエラーなしを確認。File System AccessのOS保存ダイアログと実機IMEは自動テストでは未検証。`node --check studio/app.js` と `git diff --check` 成功。
+
+## 完成済み教材への導線
+「完成済みの教材を読む」をスタジオに常設し、集合・写像の既存HTMLを別タブで開く。原稿の状態を維持し、教材本来の数式・インタラクティブを利用する。既存HTMLのJSON変換や直接編集は今回の対象外。原稿JSONの読込と閲覧切替の手順を画面に明記し、完成教材の閲覧との違いを説明した。既存教材の本文・URLは変更しない。
+検証: `tests/studio.cjs` の編集・保存復元テスト成功。二つの教材リンクを別タブで開き、共通MathJaxの描画成功とエラーゼロ、元のスタジオのURL維持をPlaywrightで確認。`git diff --check` 成功。

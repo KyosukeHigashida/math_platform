@@ -1,50 +1,102 @@
 <!doctype html>
 <html lang="ja">
-  <meta charset="utf-8" /><meta
-    name="viewport"
-    content="width=device-width,initial-scale=1"
-  /><title>数学制作スタジオ</title
-  ><link rel="stylesheet" href="../assets/style.css" /><link
-    rel="stylesheet"
-    href="style.css"
-  />
-  <script src="../assets/math.js" defer></script>
-  <header>
-    <strong>数学制作スタジオ</strong><button id="open">原稿JSONを開く</button
-    ><button id="save">ファイルに保存</button><button id="mode">原稿を閲覧する</button
-    ><span id="status" role="status">未保存</span>
-  </header>
-  <section class="reading-guide" aria-labelledby="reading-title">
-    <h2 id="reading-title">完成済みの教材を読む</h2>
-    <p>教材名を押すと別タブで開きます。本文・数式・図の操作をそのまま確認でき、編集中の原稿はこのタブに残ります。</p>
-    <ul>
-      <li><a href="../sets.html" target="_blank" rel="noopener">集合とは何か（別タブ）</a></li>
-      <li><a href="../fibers.html" target="_blank" rel="noopener">写像とファイバー（別タブ）</a></li>
-    </ul>
-    <p>ここで開くのは、このフォルダに保存された完成版です。完成版HTMLをスタジオで直接編集する機能はまだありません。</p>
-    <details><summary>保存した原稿・編集中の文章を見るには</summary>
-      <ol><li>以前保存した原稿は、上の「原稿JSONを開く」で選びます。</li><li>「原稿を閲覧する」を押すと、現在の原稿から編集用の操作欄を隠します。</li><li>「編集に戻る」で執筆を再開できます。原稿は「ファイルに保存」で保存してください。</li></ol>
-      <p>完成済み教材は上のリンク、スタジオで作った原稿はJSONファイルから開きます。閲覧への切替だけでは保存・公開されません。</p>
-    </details>
-  </section>
-  <aside id="tools">
-    <label
-      >追加する内容
-      <select id="kind">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>数学制作スタジオ</title>
+    <link rel="stylesheet" href="../assets/style.css" />
+    <link rel="stylesheet" href="style.css" />
+    <script src="../assets/math.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <strong>数学制作スタジオ</strong><button id="save">保存 Ctrl+S</button
+      ><button id="mode">原稿を閲覧する</button
+      ><span id="status" role="status">原稿を開くか新規作成してください</span
+      ><small id="save-path">保存先未選択</small>
+    </header>
+    <section class="reading-guide">
+      <details open>
+        <summary>原稿を開く・保存する</summary>
+        <p>
+          初めて使うときは「新規原稿」。以後は同じファイルに自動保存します。保存失敗・競合が出た場合は原稿を閉じずに確認してください。
+        </p>
+        <div class="file-actions">
+          <button id="new">新規原稿</button
+          ><label
+            >保存済み原稿
+            <select id="drafts"></select></label
+          ><button id="open-draft">原稿を開く</button
+          ><button id="refresh">一覧更新</button
+          ><button id="save-as">別名保存</button
+          ><button id="restore-backup">直前のバックアップを開く</button>
+        </div>
+        <p id="directory"></p>
+        <p>
+          ファイルは手元のディスクが正本です。GitHubで共有するには別途commit/pushが必要です。自動pushはしません。
+        </p>
+        <details>
+          <summary>JSONの取込み・手動バックアップ</summary>
+          <button id="open">原稿JSONを取り込む</button
+          ><button id="export">JSONバックアップを書き出す</button>
+          <p>取込後は「別名保存」で通常の自動保存を開始してください。</p>
+        </details>
+      </details>
+      <details>
+        <summary>完成済み教材・使い方</summary>
+        <p>
+          <a href="../sets.html" target="_blank" rel="noopener"
+            >集合とは何か（別タブ）</a
+          >
+          /
+          <a href="../fibers.html" target="_blank" rel="noopener"
+            >写像とファイバー（別タブ）</a
+          >
+        </p>
+        <p>
+          本文をクリックして入力します。数式は描画したまま残り、数式を押すとその式だけ編集できます。Enterで段落を分割、Shift+Enterで改行。選択したブロックの前後に追加でき、図の設定は下の「選択ブロックの設定」で変更します。閲覧への切替は公開操作ではありません。
+        </p>
+      </details>
+    </section>
+    <p id="notice" role="alert"></p>
+    <div id="conflict" hidden>
+      <p>
+        ディスクの変更を上書きしていません。手元の編集を残すには「別名保存」またはJSONバックアップを使用してください。
+      </p>
+      <button id="reload-disk">ディスク版を開く</button>
+    </div>
+    <nav id="tools" aria-label="編集操作">
+      <select id="kind" aria-label="追加する内容">
         <option value="paragraph">段落</option>
         <option value="heading">見出し</option>
         <option value="formula">独立数式</option>
         <option value="image">画像</option>
-        <option value="interactive">既存インタラクティブ</option>
-        <option value="reservation">制作予約</option>
-      </select></label
-    ><button id="add">追加</button><button id="undo">取り消す</button>
-    <p>
-      文章を押して編集。数式は \(x\)、強調は
-      **文章**。編集を終えると数式を描画します。保存先は手元のJSONファイルです。
-    </p>
-  </aside>
-  <main class="article" id="document"></main>
-  <input id="file" type="file" accept="application/json,.json" hidden />
-  <script type="module" src="app.js"></script>
+        <option value="interactive">既存図</option>
+        <option value="reservation">制作予約</option></select
+      ><button id="add-before">選択の前に追加</button
+      ><button id="add">選択の後に追加</button
+      ><button id="insert-math">数式を挿入</button
+      ><button id="strong">太字</button><button id="undo">取り消す</button
+      ><button id="redo">やり直す</button>
+    </nav>
+    <main class="article" id="document"></main>
+    <aside id="inspector">
+      <details>
+        <summary id="selected-label">選択ブロックの設定</summary>
+        <button id="move-up">上へ</button><button id="move-down">下へ</button
+        ><button id="delete">削除</button>
+        <div id="properties"></div>
+      </details>
+    </aside>
+    <dialog id="formula-dialog">
+      <h2>数式を編集</h2>
+      <label>LaTeX<textarea id="latex" rows="4"></textarea></label>
+      <div id="formula-preview"></div>
+      <p id="formula-error" role="alert"></p>
+      <button id="formula-apply">確定</button
+      ><button id="formula-cancel">取消</button>
+    </dialog>
+    <input id="file" type="file" accept="application/json,.json" hidden />
+    <script type="module" src="app.js"></script>
+  </body>
 </html>

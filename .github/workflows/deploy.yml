@@ -17,6 +17,13 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
+      - name: Validate authoring persistence
+        run: |
+          python3 tests/studio-api.py
+          python3 tests/studio-restart.py
+          node tests/studio-storage.mjs
+          node tests/studio-model.mjs
+
       # Plain HTML: preserve relative URLs and the assets directory at the
       # artifact root. Pages serves this root under /math_platform/.
       - name: Prepare static site

@@ -1,329 +1,631 @@
+import { block, newDocument, migrate, clone, inlineFromDOM } from "./model.js";
+import { Storage } from "./storage.js";
+import { Renderer, el } from "./render.js";
+import { examples } from "./registry.js";
 const $ = (s) => document.querySelector(s);
-const examples = [
-  "school",
-  "slide-puzzle",
-  "robot-space",
-  "railway",
-  "hanoi",
-  "color-classes",
-  "motion-functions",
-];
-let doc = {
-  version: 1,
-  blocks: [
-    {
-      id: crypto.randomUUID(),
-      type: "heading",
-      text: "新しい数学教材",
-      layout: "full",
-    },
-    {
-      id: crypto.randomUUID(),
-      type: "paragraph",
-      text: String.raw`ここから執筆できます。集合 \(A\) について考えます。`,
-      layout: "full",
-    },
-  ],
-  triggers: [],
-};
-let viewing = false,
+let doc = newDocument(),
+  viewing = false,
+  selected = doc.blocks[1].id,
   history = [],
-  instances = [],
-  serial = Promise.resolve(),
-  dirty = false;
-function status(text) {
-  $("#status").textContent = text;
+  future = [],
+  composing = false,
+  renderQueue = Promise.resolve(),
+  selection = null,
+  formulaTarget = null;
+const storage = new Storage(
+  () => doc,
+  (state, detail, path) => {
+    $("#status").textContent = [state, detail].filter(Boolean).join(" — ");
+    $("#status").dataset.state = state;
+    $("#save-path").textContent = "保存先: " + path;
+    $("#conflict").hidden = state !== "競合";
+  },
+);
+const renderer = new Renderer($("#document"), setup);
+function current() {
+  return doc.blocks.find((b) => b.id === selected);
 }
-function change(fn) {
-  history.push(structuredClone(doc));
-  if (history.length > 100) history.shift();
-  fn();
-  dirty = true;
-  status("未保存");
-}
-function element(tag, text) {
-  const e = document.createElement(tag);
-  if (text !== undefined) e.textContent = text;
-  return e;
-}
-function button(text, fn) {
-  const b = element("button", text);
-  b.type = "button";
-  b.onclick = fn;
-  return b;
-}
-function requestRender() {
-  serial = serial.then(render).catch((e) => status("表示エラー: " + e.message));
-  return serial;
-}
-function rich(target, text) {
-  const pattern = /\\\((.*?)\\\)|\*\*(.*?)\*\*/gs;
-  let last = 0;
-  for (const match of text.matchAll(pattern)) {
-    target.append(document.createTextNode(text.slice(last, match.index)));
-    const node = element(match[1] !== undefined ? "span" : "strong", match[2]);
-    if (match[1] !== undefined) node.dataset.tex = match[1];
-    target.append(node);
-    last = match.index + match[0].length;
+function caret() {
+  const root = renderer.nodes.get(selected)?.content,
+    s = getSelection();
+  if (!root || !s.rangeCount || !root.contains(s.anchorNode)) return null;
+  const r = s.getRangeAt(0);
+  function path(node) {
+    const indices = [];
+    while (node !== root && node.parentNode) {
+      indices.unshift([...node.parentNode.childNodes].indexOf(node));
+      node = node.parentNode;
+    }
+    return indices;
   }
-  target.append(document.createTextNode(text.slice(last)));
-}
-function field(panel, label, value, update, multiline = false) {
-  const wrapper = element("label", label + " "),
-    input = element(multiline ? "textarea" : "input");
-  input.value = value || "";
-  input.onchange = () => {
-    change(() => update(input.value));
-    requestRender();
+  return {
+    start: path(r.startContainer),
+    end: path(r.endContainer),
+    a: r.startOffset,
+    b: r.endOffset,
   };
-  wrapper.append(input);
-  panel.append(wrapper);
 }
-async function render() {
-  for (const instance of instances) instance.destroy();
-  instances = [];
-  const root = $("#document");
-  root.replaceChildren();
-  document.body.classList.toggle("view", viewing);
-  $("#mode").textContent = viewing ? "編集に戻る" : "原稿を閲覧する";
-  for (const block of doc.blocks) {
-    const section = element("section");
-    section.className = "block " + (block.layout === "half" ? "half" : "");
-    section.dataset.blockId = block.id;
-    const content = element(block.type === "heading" ? "h2" : "div");
-    content.className = "content";
-    section.append(content);
-    root.append(section);
-    if (["heading", "paragraph", "formula"].includes(block.type)) {
-      if (block.type === "formula") {
-        content.dataset.tex = block.text;
-        content.dataset.display = "true";
-      } else rich(content, block.text);
-      if (!viewing) {
-        content.tabIndex = 0;
-        content.setAttribute("aria-label", "本文を編集");
-        content.onfocus = () => {
-          delete content.dataset.tex;
-          delete content.dataset.renderedTex;
-          content.contentEditable = "plaintext-only";
-          content.textContent = block.text;
-        };
-        content.onblur = () => {
-          const text = content.textContent;
-          if (text !== block.text) change(() => (block.text = text));
-          content.contentEditable = "false";
-          setTimeout(requestRender, 0);
-        };
-      }
-    } else if (block.type === "image") {
-      const img = element("img");
-      if (
-        block.src &&
-        /^(data:image\/(png|jpeg|webp);base64,|https?:\/\/)/.test(block.src)
+function restoreCaret(saved) {
+  const root = renderer.nodes.get(selected)?.content;
+  if (!root) return;
+  root.focus({ preventScroll: true });
+  if (!saved) {
+    focus(selected);
+    return;
+  }
+  const locate = (path) =>
+    path.reduce((node, i) => node.childNodes[i] || node, root);
+  const start = locate(saved.start),
+    end = locate(saved.end),
+    limit = (n) => (n.nodeType === 3 ? n.length : n.childNodes.length);
+  const range = document.createRange();
+  range.setStart(start, Math.min(saved.a, limit(start)));
+  range.setEnd(end, Math.min(saved.b, limit(end)));
+  getSelection().removeAllRanges();
+  getSelection().addRange(range);
+  rememberSelection();
+}
+function snapshot(savedCaret = caret()) {
+  history.push({ document: clone(doc), selected, caret: savedCaret });
+  if (history.length > 100) history.shift();
+  future = [];
+}
+function mutate(fn) {
+  snapshot();
+  fn();
+  storage.edited();
+  return render();
+}
+function render() {
+  renderQueue = renderQueue
+    .then(() => renderer.update(doc, viewing))
+    .then(() => {
+      document.body.classList.toggle("view", viewing);
+      $("#mode").textContent = viewing ? "編集に戻る" : "原稿を閲覧する";
+      highlight();
+    })
+    .catch((e) => notice("表示エラー: " + e.message));
+  return renderQueue;
+}
+function notice(message) {
+  $("#notice").textContent = message;
+}
+function highlight() {
+  for (const [id, e] of renderer.nodes)
+    e.section.classList.toggle("selected", id === selected);
+}
+function pick(id) {
+  if (selected === id) return;
+  selected = id;
+  highlight();
+  properties();
+}
+function rememberSelection() {
+  const s = getSelection();
+  if (s.rangeCount && $("#document").contains(s.anchorNode))
+    selection = s.getRangeAt(0).cloneRange();
+}
+function sync(id, root) {
+  const b = doc.blocks.find((b) => b.id === id);
+  if (!b) return;
+  const content = inlineFromDOM(root);
+  if (JSON.stringify(content) !== JSON.stringify(b.content)) {
+    snapshot();
+    b.content = content;
+    renderer.acknowledge(id, b);
+    storage.edited();
+  }
+}
+function setup(entry, id) {
+  const { section, content } = entry;
+  section.addEventListener("focusin", () => pick(id));
+  section.addEventListener("click", () => pick(id));
+  content.addEventListener("compositionstart", () => {
+    composing = true;
+    storage.composing = true;
+    storage.emit("未保存", "日本語入力の確定を待っています");
+    clearTimeout(storage.timer);
+  });
+  content.addEventListener("compositionend", () => {
+    composing = false;
+    storage.composing = false;
+    sync(id, content);
+    storage.edited();
+  });
+  content.addEventListener("input", (e) => {
+    if (!composing && !e.isComposing) sync(id, content);
+  });
+  content.addEventListener("keyup", rememberSelection);
+  content.addEventListener("mouseup", rememberSelection);
+  content.addEventListener("paste", (e) => {
+    if (viewing) return;
+    e.preventDefault();
+    document.execCommand(
+      "insertText",
+      false,
+      e.clipboardData.getData("text/plain"),
+    );
+  });
+  content.addEventListener("click", (e) => {
+    const math = e.target.closest("[data-inline-math]");
+    if (math && !viewing) openFormula(math, id);
+  });
+  content.addEventListener("keydown", (e) => {
+    if (composing || e.isComposing) return;
+    const math = e.target.closest("[data-inline-math]");
+    if (math && ["Enter", " "].includes(e.key) && !viewing) {
+      e.preventDefault();
+      openFormula(math, id);
+      return;
+    }
+    if (
+      e.key === "Enter" &&
+      !e.shiftKey &&
+      !viewing &&
+      ["heading", "paragraph"].includes(
+        doc.blocks.find((b) => b.id === id)?.type,
       )
-        img.src = block.src;
-      img.alt = block.alt || "";
-      content.append(img);
-    } else if (block.type === "interactive" && examples.includes(block.ref)) {
-      const cssURL = new URL(
-        `../assets/examples/${block.ref}/style.css`,
-        import.meta.url,
-      ).href;
-      if (!document.querySelector(`link[href="${cssURL}"]`)) {
-        const link = element("link");
-        link.rel = "stylesheet";
-        link.href = cssURL;
-        document.head.append(link);
-      }
-      const { mount } = await import(`../assets/examples/${block.ref}/view.js`);
-      instances.push(await mount(content));
-    } else {
-      content.classList.add("placeholder");
-      content.style.minHeight = (block.height || 200) + "px";
-      content.textContent = viewing ? "図の準備中" : "制作予約: " + block.id;
-    }
-    if (!viewing) {
-      const controls = element("div");
-      controls.className = "controls";
-      section.append(controls);
-      controls.append(
-        button("上へ", () => move(block, -1)),
-        button("下へ", () => move(block, 1)),
-        button(block.layout === "half" ? "全幅にする" : "左右に並べる", () => {
-          change(
-            () => (block.layout = block.layout === "half" ? "full" : "half"),
-          );
-          requestRender();
-        }),
-        button("削除", () => {
-          change(() => (doc.blocks = doc.blocks.filter((b) => b !== block)));
-          requestRender();
-        }),
-      );
-      if (block.type === "image") {
-        field(controls, "画像URL", block.src, (v) => (block.src = v));
-        field(controls, "代替説明", block.alt, (v) => (block.alt = v));
-      }
-      if (["interactive", "reservation"].includes(block.type)) {
-        const select = element("select");
-        select.append(element("option", "未実装"));
-        select.firstChild.value = "";
-        for (const id of examples) {
-          const opt = element("option", id);
-          opt.value = id;
-          select.append(opt);
-        }
-        select.value = block.ref || "";
-        select.setAttribute("aria-label", "実装参照");
-        select.onchange = () => {
-          change(() => {
-            block.ref = select.value;
-            block.type = select.value ? "interactive" : "reservation";
-            block.state = select.value ? "ready" : "planned";
-          });
-          requestRender();
-        };
-        controls.append(select);
-        field(
-          controls,
-          "制作指示（閲覧には非表示）",
-          block.instructions,
-          (v) => (block.instructions = v),
-          true,
-        );
-        field(
-          controls,
-          "想定高さ",
-          block.height || 200,
-          (v) =>
-            (block.height = Math.max(100, Math.min(1000, Number(v) || 200))),
-        );
-      }
-    }
-  }
-  await SiteMath.render(root);
-}
-function move(block, delta) {
-  const i = doc.blocks.indexOf(block),
-    j = i + delta;
-  if (j < 0 || j >= doc.blocks.length) return;
-  change(
-    () => ([doc.blocks[i], doc.blocks[j]] = [doc.blocks[j], doc.blocks[i]]),
-  );
-  requestRender();
-}
-$("#add").onclick = () => {
-  change(() =>
-    doc.blocks.push({
-      id: crypto.randomUUID(),
-      type: $("#kind").value,
-      text: "",
-      layout: "full",
-      state: "planned",
-      instructions: "",
-      height: 200,
-    }),
-  );
-  requestRender();
-};
-$("#undo").onclick = () => {
-  if (history.length) {
-    doc = history.pop();
-    dirty = true;
-    status("未保存");
-    requestRender();
-  }
-};
-$("#mode").onclick = () => {
-  viewing = !viewing;
-  requestRender();
-  if (viewing && doc.blocks.some((b) => b.type === "reservation"))
-    status("未完成の制作予約があります。公開用ではありません。");
-};
-$("#save").onclick = async () => {
-  const data = JSON.stringify(doc, null, 2);
-  try {
-    if (window.showSaveFilePicker) {
-      const handle = await showSaveFilePicker({
-        suggestedName: "lesson.json",
-        types: [
-          { description: "教材", accept: { "application/json": [".json"] } },
-        ],
+    ) {
+      e.preventDefault();
+      const range = getSelection().getRangeAt(0);
+      const tail = range.cloneRange();
+      tail.selectNodeContents(content);
+      tail.setStart(range.endContainer, range.endOffset);
+      const fragment = tail.extractContents();
+      range.deleteContents();
+      const wrap = el("div");
+      wrap.append(fragment);
+      const next = block();
+      next.content = inlineFromDOM(wrap);
+      snapshot();
+      const b = doc.blocks.find((b) => b.id === id);
+      b.content = inlineFromDOM(content);
+      renderer.acknowledge(id, b);
+      doc.blocks.splice(doc.blocks.indexOf(b) + 1, 0, next);
+      selected = next.id;
+      storage.edited();
+      render().then(() => {
+        focus(selected);
+        properties();
       });
-      const writable = await handle.createWritable();
-      await writable.write(data);
-      await writable.close();
-      dirty = false;
-      status("ファイルに保存しました");
-    } else {
-      const url = URL.createObjectURL(
-        new Blob([data], { type: "application/json" }),
-      );
-      const a = element("a");
-      a.href = url;
-      a.download = "lesson.json";
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      status("JSONを書き出しました。ダウンロード先を確認してください");
     }
-  } catch (e) {
-    status(
-      e.name === "AbortError"
-        ? "保存をキャンセルしました"
-        : "保存失敗: " + e.message,
+  });
+}
+function focus(id) {
+  const root = renderer.nodes.get(id)?.content;
+  if (!root) return;
+  root.focus();
+  const range = document.createRange();
+  range.selectNodeContents(root);
+  range.collapse(false);
+  getSelection().removeAllRanges();
+  getSelection().addRange(range);
+  rememberSelection();
+}
+function undo(redo = false) {
+  if (composing) return;
+  const from = redo ? future : history,
+    to = redo ? history : future;
+  if (!from.length) return;
+  to.push({ document: clone(doc), selected, caret: caret() });
+  const saved = from.pop();
+  doc = saved.document;
+  selected = saved.selected;
+  storage.edited();
+  render().then(() => {
+    restoreCaret(saved.caret);
+    properties();
+  });
+}
+function add(type, after = true) {
+  if (composing) return;
+  const b = block(type);
+  if (type === "interactive") {
+    b.ref = "school";
+    b.state = "ready";
+  }
+  mutate(() => {
+    const index = doc.blocks.findIndex((b) => b.id === selected);
+    doc.blocks.splice(
+      index < 0 ? doc.blocks.length : index + (after ? 1 : 0),
+      0,
+      b,
+    );
+    selected = b.id;
+  }).then(() => {
+    properties();
+    if (["heading", "paragraph"].includes(type)) focus(b.id);
+  });
+}
+function properties() {
+  const panel = $("#properties");
+  panel.replaceChildren();
+  const b = current();
+  if (!b) return;
+  $("#selected-label").textContent =
+    "選択中: " +
+    {
+      heading: "見出し",
+      paragraph: "段落",
+      formula: "数式",
+      image: "画像",
+      interactive: "図",
+      reservation: "制作予約",
+    }[b.type];
+  function field(label, key, type = "text") {
+    const l = el("label", label),
+      input = el(type === "textarea" ? "textarea" : "input");
+    if (type !== "textarea") input.type = type;
+    input.value = b[key] ?? "";
+    if (type === "number") {
+      input.min = 0;
+      input.max = 1000;
+    }
+    input.addEventListener("input", () => {
+      if (input.composing) return;
+      const value =
+        type === "number"
+          ? Math.min(1000, Math.max(0, Number(input.value)))
+          : input.value;
+      mutate(() => (b[key] = value));
+    });
+    input.addEventListener("compositionstart", () => (input.composing = true));
+    input.addEventListener("compositionend", () => {
+      input.composing = false;
+      input.dispatchEvent(new Event("input"));
+    });
+    l.append(input);
+    panel.append(l);
+  }
+  const l = el("label", "配置"),
+    select = el("select");
+  for (const [value, title] of [
+    ["full", "全幅・上下"],
+    ["half", "二分の一"],
+    ["third", "三分の一"],
+    ["two-thirds", "三分の二"],
+  ]) {
+    const opt = el("option", title);
+    opt.value = value;
+    select.append(opt);
+  }
+  select.value = b.layout;
+  select.onchange = () => mutate(() => (b.layout = select.value));
+  l.append(select);
+  panel.append(l);
+  field("図・本文の幅（%）", "width", "number");
+  field("上下の余白（px）", "space", "number");
+  if (b.type === "image") {
+    field("画像URL", "src");
+    field("代替説明", "alt");
+  }
+  if (["reservation", "interactive"].includes(b.type)) {
+    const l = el("label", "図の実装"),
+      s = el("select");
+    const empty = el("option", "制作予約（未実装）");
+    empty.value = "";
+    s.append(empty);
+    for (const [id, title] of Object.entries(examples)) {
+      const opt = el("option", title);
+      opt.value = id;
+      s.append(opt);
+    }
+    s.value = b.ref || "";
+    s.onchange = () =>
+      mutate(() => {
+        b.ref = s.value;
+        b.type = s.value ? "interactive" : "reservation";
+        b.state = s.value ? "ready" : "planned";
+      }).then(properties);
+    l.append(s);
+    panel.append(l);
+    field("制作指示（閲覧には出ません）", "instructions", "textarea");
+    field("想定高さ（px）", "height", "number");
+    panel.append(el("small", "図ID: " + b.id));
+  }
+}
+function openFormula(target, id) {
+  formulaTarget = { target, id };
+  $("#latex").value = target.dataset.inlineMath;
+  $("#formula-error").textContent = "";
+  $("#formula-preview").replaceChildren();
+  $("#formula-dialog").showModal();
+  $("#latex").focus();
+}
+$("#insert-math").onpointerdown = (e) => e.preventDefault();
+$("#insert-math").onclick = () => {
+  if (!current() || !["heading", "paragraph"].includes(current().type))
+    return notice("数式を入れる段落を選んでください");
+  rememberSelection();
+  formulaTarget = { target: null, id: selected, range: selection };
+  $("#latex").value = "";
+  $("#formula-error").textContent = "";
+  $("#formula-preview").replaceChildren();
+  $("#formula-dialog").showModal();
+  $("#latex").focus();
+};
+$("#formula-cancel").onclick = () => $("#formula-dialog").close();
+$("#formula-apply").onclick = async () => {
+  const tex = $("#latex").value,
+    preview = $("#formula-preview");
+  preview.replaceChildren();
+  delete preview.dataset.renderedTex;
+  preview.dataset.tex = tex;
+  try {
+    await SiteMath.render(preview);
+  } catch {
+    $("#formula-error").textContent =
+      "LaTeXを確認してください。原稿は変更していません。";
+    return;
+  }
+  const { target, id, range } = formulaTarget,
+    b = doc.blocks.find((b) => b.id === id);
+  if (!b) return;
+  snapshot();
+  if (b.type === "formula") {
+    b.text = tex;
+    storage.edited();
+    await render();
+  } else {
+    const root = renderer.nodes.get(id).content;
+    if (target) {
+      target.dataset.inlineMath = tex;
+      target.dataset.tex = tex;
+      await SiteMath.render(target);
+    } else {
+      const span = el("span");
+      span.dataset.inlineMath = tex;
+      span.dataset.tex = tex;
+      span.className = "inline-math";
+      span.contentEditable = "false";
+      span.tabIndex = 0;
+      span.setAttribute("role", "button");
+      span.setAttribute("aria-label", "数式を編集: " + tex);
+      if (range && root.contains(range.startContainer)) {
+        range.deleteContents();
+        range.insertNode(span);
+      } else root.append(span);
+      await SiteMath.render(span);
+    }
+    b.content = inlineFromDOM(root);
+    renderer.acknowledge(id, b);
+    storage.edited();
+  }
+  $("#formula-dialog").close();
+  focus(id);
+};
+$("#strong").onpointerdown = (e) => e.preventDefault();
+$("#strong").onclick = () => {
+  if (selection) {
+    getSelection().removeAllRanges();
+    getSelection().addRange(selection);
+    document.execCommand("bold");
+    const e = renderer.nodes.get(selected);
+    sync(selected, e.content);
+  }
+};
+$("#add").onclick = () => add($("#kind").value);
+$("#add-before").onclick = () => add($("#kind").value, false);
+$("#move-up").onclick = () => move(-1);
+$("#move-down").onclick = () => move(1);
+function move(delta) {
+  const i = doc.blocks.findIndex((b) => b.id === selected),
+    j = i + delta;
+  if (j >= 0 && j < doc.blocks.length)
+    mutate(
+      () => ([doc.blocks[i], doc.blocks[j]] = [doc.blocks[j], doc.blocks[i]]),
+    );
+}
+$("#delete").onclick = () => {
+  if (current())
+    mutate(
+      () => (doc.blocks = doc.blocks.filter((b) => b.id !== selected)),
+    ).then(properties);
+};
+$("#undo").onclick = () => undo();
+$("#redo").onclick = () => undo(true);
+$("#mode").onclick = () => {
+  if (composing) return;
+  viewing = !viewing;
+  render();
+  notice(
+    viewing && doc.blocks.some((b) => b.type === "reservation")
+      ? "制作予約が残っています。これは公開前の確認画面です。"
+      : "",
+  );
+};
+$("#save").onclick = () => storage.save();
+document.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+    e.preventDefault();
+    storage.save();
+  }
+  if (
+    (e.ctrlKey || e.metaKey) &&
+    e.key.toLowerCase() === "z" &&
+    !e.target.closest("dialog,input,textarea")
+  ) {
+    e.preventDefault();
+    undo(e.shiftKey);
+  }
+});
+async function refresh() {
+  try {
+    const data = await storage.list();
+    const list = $("#drafts");
+    const previous = list.value;
+    list.replaceChildren();
+    for (const name of data.files) {
+      const opt = el("option", name);
+      opt.value = name;
+      list.append(opt);
+    }
+    list.value = data.files.includes(storage.name)
+      ? storage.name
+      : data.files.includes(previous)
+        ? previous
+        : data.files[0] || "";
+    $("#directory").textContent = data.directory;
+  } catch {
+    notice(
+      "保存APIに接続できません。python3 studio/server.py で起動してください。",
     );
   }
+}
+function mayLeave() {
+  return (
+    !storage.dirty ||
+    confirm(
+      "未保存の変更があります。JSONバックアップを保存してから切り替えることをおすすめします。変更を破棄しますか？",
+    )
+  );
+}
+async function openDraft(name) {
+  if (!name || !mayLeave()) return;
+  try {
+    const value = await storage.load(name);
+    const next = migrate(value);
+    doc = next;
+    history = [];
+    future = [];
+    selected = doc.blocks[0]?.id;
+    renderer.destroy();
+    await render();
+    properties();
+    localStorage.setItem("studio-last", name);
+    if (value.version === 1) {
+      notice(
+        "旧原稿を読み込みました。編集後の保存でversion 2へ移行し、旧版はバックアップに残ります。",
+      );
+    }
+  } catch (e) {
+    notice(e.message);
+    if (e.status === 422) {
+      storage.name = name;
+      storage.revision = e.revision;
+      storage.path = name;
+      storage.conflict = true;
+      $("#conflict").hidden = false;
+    }
+  }
+}
+$("#open-draft").onclick = () => openDraft($("#drafts").value);
+$("#refresh").onclick = refresh;
+$("#new").onclick = async () => {
+  if (!mayLeave()) return;
+  const name = prompt("原稿名（英数字・ハイフン。例: sets-note）");
+  if (!name) return;
+  if (storage.busy) await storage.busy;
+  clearTimeout(storage.timer);
+  const next = newDocument();
+  const old = doc;
+  $("#document").inert = true;
+  doc = next;
+  const ok = await storage.saveAs(
+    name.endsWith(".json") ? name : name + ".json",
+  );
+  if (!ok) {
+    doc = old;
+    $("#document").inert = false;
+    notice("新規作成に失敗しました。原稿名を確認してください。");
+    return;
+  }
+  $("#document").inert = false;
+  localStorage.setItem("studio-last", storage.name);
+  history = [];
+  future = [];
+  selected = doc.blocks[1].id;
+  renderer.destroy();
+  await render();
+  properties();
+  await refresh();
 };
+$("#save-as").onclick = async () => {
+  const name = prompt("別名で保存（英数字・ハイフン）");
+  if (name) {
+    if (await storage.saveAs(name.endsWith(".json") ? name : name + ".json"))
+      localStorage.setItem("studio-last", storage.name);
+    refresh();
+  }
+};
+$("#reload-disk").onclick = () => openDraft(storage.name);
+$("#restore-backup").onclick = async () => {
+  const name = $("#drafts").value || storage.name;
+  if (!name || !mayLeave()) return;
+  try {
+    if (storage.busy) await storage.busy;
+    clearTimeout(storage.timer);
+    const backup = await storage.backup(name);
+    doc = migrate(backup.document);
+    renderer.destroy();
+    selected = doc.blocks[0]?.id;
+    history = [];
+    future = [];
+    storage.name = null;
+    storage.revision = null;
+    storage.conflict = false;
+    storage.path = "バックアップを復旧中（別名保存してください）";
+    storage.edited();
+    await render();
+    properties();
+    notice(
+      "バックアップを読み込みました。「別名保存」で復旧原稿を保存してください。元ファイルは変更していません。",
+    );
+  } catch (e) {
+    notice(e.message);
+  }
+};
+function download() {
+  const a = el("a");
+  a.href = URL.createObjectURL(
+    new Blob([JSON.stringify(doc, null, 2)], { type: "application/json" }),
+  );
+  a.download = "lesson-backup.json";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+$("#export").onclick = download;
 $("#open").onclick = () => {
-  if (!dirty || confirm("未保存の変更を破棄してファイルを開きますか？"))
-    $("#file").click();
+  if (mayLeave()) $("#file").click();
 };
 $("#file").onchange = async (e) => {
   try {
     const file = e.target.files[0];
     if (!file) return;
-    if (file.size > 5e6) throw Error("ファイルは5MB以下にしてください");
-    const value = JSON.parse(await file.text());
-    if (
-      value.version !== 1 ||
-      !Array.isArray(value.blocks) ||
-      value.blocks.length > 500
-    )
-      throw Error("対応していない教材形式");
-    const ids = new Set();
-    for (const b of value.blocks) {
-      if (
-        typeof b.id !== "string" ||
-        ids.has(b.id) ||
-        ![
-          "heading",
-          "paragraph",
-          "formula",
-          "image",
-          "interactive",
-          "reservation",
-        ].includes(b.type) ||
-        typeof (b.text ?? "") !== "string"
-      )
-        throw Error("ブロックの形式が不正です");
-      ids.add(b.id);
-    }
-    doc = value;
+    if (file.size > 5e6) throw Error("5MBを超えています");
+    const next = migrate(JSON.parse(await file.text()));
+    if (storage.busy) await storage.busy;
+    clearTimeout(storage.timer);
+    doc = next;
+    storage.name = null;
+    storage.revision = null;
+    storage.conflict = false;
+    storage.path = "取り込んだ原稿（別名保存してください）";
+    storage.edited();
     history = [];
-    dirty = false;
-    await requestRender();
-    status("ファイルを読み込みました");
-  } catch (e) {
-    status("読み込み失敗: " + e.message);
+    future = [];
+    selected = doc.blocks[0]?.id;
+    renderer.destroy();
+    await render();
+    properties();
+  } catch (error) {
+    notice(error.message);
   } finally {
     e.target.value = "";
   }
 };
 window.addEventListener("beforeunload", (e) => {
-  if (dirty) {
+  if (storage.dirty || composing) {
     e.preventDefault();
     e.returnValue = "";
   }
 });
 await SiteMath.ready;
-await requestRender();
+await render();
+properties();
+await refresh();
+const last = localStorage.getItem("studio-last");
+if (last && [...$("#drafts").options].some((o) => o.value === last)) {
+  $("#drafts").value = last;
+  await openDraft(last);
+}

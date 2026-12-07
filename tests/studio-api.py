@@ -1,4 +1,5 @@
 import importlib.util,json,tempfile,threading,unittest,urllib.request,urllib.error
+from unittest.mock import patch
 from pathlib import Path
 spec=importlib.util.spec_from_file_location('studio_server',Path(__file__).resolve().parents[1]/'studio/server.py');module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
 class API(unittest.TestCase):
@@ -17,6 +18,12 @@ class API(unittest.TestCase):
   self.assertEqual(self.req('/api/drafts/a.json',{'revision':rev,'document':doc})[0],200)
   self.assertEqual(self.req('/api/drafts/a.json/backup')[1]['document']['blocks'][0]['content'][0]['text'],'日本語')
   (self.root/'a.json').write_text('broken');self.assertEqual(self.req('/api/drafts/a.json')[0],422);self.assertEqual(self.req('/api/drafts/a.json/backup')[0],200)
+ def test_write_failure_keeps_original(self):
+  doc={'version':2,'blocks':[]};_,first=self.req('/api/drafts/a.json',{'revision':None,'document':doc})
+  before=(self.root/'a.json').read_bytes()
+  with patch.object(module, 'atomic', side_effect=OSError('disk full')):
+   self.assertEqual(self.req('/api/drafts/a.json',{'revision':first['revision'],'document':doc})[0],500)
+  self.assertEqual((self.root/'a.json').read_bytes(),before)
  def test_security(self):
   doc={'version':2,'blocks':[]};body={'revision':None,'document':doc}
   self.assertEqual(self.req('/api/drafts/a.json',body,{'Content-Type':'application/json','Origin':'https://evil.test'})[0],403)

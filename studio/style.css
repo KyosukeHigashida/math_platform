@@ -59,7 +59,7 @@ button {
 }
 .content {
   min-height: 1.9em;
-  white-space: pre-wrap;
+  white-space: normal;
   overflow-wrap: anywhere;
 }
 .content:focus {
@@ -165,3 +165,5 @@ dialog textarea {
     position: static;
   }
 }
+
+.content.textual { white-space: pre-wrap; }

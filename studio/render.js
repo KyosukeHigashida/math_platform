@@ -55,6 +55,7 @@ export class Renderer {
         this.setup(entry, b.id);
       }
       const { section, content } = entry;
+      content.classList.toggle("textual", ["heading", "paragraph"].includes(b.type));
       const current = this.root.children[index];
       if (current !== section) this.root.insertBefore(section, current || null);
       section.style.gridColumn =

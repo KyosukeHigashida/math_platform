@@ -23,8 +23,9 @@ jobs:
           ref: ${{ env.REVIEW_SHA }}
       - name: Install locked review tools and Japanese fonts
         run: |
-          apt-get update -qq
-          apt-get install -y -qq fonts-noto-cjk=1:20220127+repack1-1
+          curl -fsSL --retry 3 'https://deb.debian.org/debian/pool/main/f/fonts-noto-cjk/fonts-noto-cjk_20220127+repack1-1_all.deb' -o /tmp/studio-review-noto.deb
+          echo '4a2515eb6db3978b897fef9709ed0d2b1f4c6c4df4d83d6c4ef65f71f1b1f502  /tmp/studio-review-noto.deb' | sha256sum -c -
+          dpkg -i /tmp/studio-review-noto.deb
           npm ci --prefix tests/studio-review --ignore-scripts
       - name: Capture studio screens and compare approved images
         run: |
@@ -40,6 +41,9 @@ jobs:
           node tests/studio-review/capture.mjs || capture_status=$?
           node tests/studio-review/report.mjs || compare_status=$?
           if [ -f _studio-review/review.md ]; then cat _studio-review/review.md >> "$GITHUB_STEP_SUMMARY"; fi
+          if [ -f _studio-review/results.json ]; then
+            jq -r '.cases[] | (.engine + " " + .profile) as $case | (.issues[]?, .errors[]?.message) | "::error::" + $case + " " + (split("\n")[0])' _studio-review/results.json
+          fi
           test "$capture_status" -eq 0 && test "$compare_status" -eq 0
       - name: Upload review evidence and baseline candidates
         if: always()
@@ -123,3 +127,24 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
+
+      - name: Verify public review evidence without authentication
+        env:
+          SITE_URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          site="${SITE_URL%/}"
+          for i in $(seq 1 12); do
+            if curl -fsS --max-time 10 "$site/review-results/results.json" -o /tmp/studio-public.json &&
+               jq -e --arg sha "$GITHUB_SHA" '.sha == $sha and (.cases | length == 8)' /tmp/studio-public.json >/dev/null; then
+              break
+            fi
+            sleep 5
+          done
+          jq -e --arg sha "$GITHUB_SHA" '.sha == $sha and (.cases | length == 8)' /tmp/studio-public.json
+          curl -fsS "$site/studio-review/" -o /tmp/studio-public.html
+          grep -q 'data-studio-review' /tmp/studio-public.html
+          curl -fsS "$site/review-results/review.md" -o /tmp/studio-public.md
+          grep -Fq "$GITHUB_SHA" /tmp/studio-public.md
+          curl -fsS "$site/review-results/screenshots/firefox-mobile-edit.png" -o /tmp/studio-public.png
+          python3 -c "from pathlib import Path; assert Path('/tmp/studio-public.png').read_bytes().startswith(b'\\x89PNG\\r\\n\\x1a\\n')"
+          curl -fsS "$site/review-results/visual.json" | jq -e '.status'

@@ -4,11 +4,10 @@ import {
   migrate,
   clone,
   inlineFromDOM,
-  layoutSpan,
 } from "./model.js";
 import { Storage } from "./storage.js";
-import { Renderer, el } from "./render.js";
-import { examples } from "./registry.js";
+import { Renderer, el, inlineMath } from "./render.js";
+import { renderInspector } from "./inspector.js";
 import { setupPanels } from "./panels.js";
 const $ = (s) => document.querySelector(s);
 const panels = setupPanels();
@@ -263,127 +262,12 @@ function add(type, after = true) {
   });
 }
 function properties() {
-  const panel = $("#properties");
-  panel.replaceChildren();
-  const b = current();
-  for (const id of ["move-up", "move-down", "delete"])
-    $("#" + id).disabled = !b;
-  if (!b) {
-    $("#selected-label").textContent = "本文のブロックを選択してください";
-    return;
-  }
-  $("#selected-label").textContent =
-    "選択中: " +
-    {
-      heading: "見出し",
-      paragraph: "段落",
-      formula: "数式",
-      image: "画像",
-      interactive: "図",
-      reservation: "制作予約",
-    }[b.type];
-  function field(label, key, type = "text", fallback = "") {
-    const l = el("label", label),
-      input = el(type === "textarea" ? "textarea" : "input");
-    if (type !== "textarea") input.type = type;
-    input.value = b[key] ?? fallback;
-    if (type === "number") {
-      input.min = key === "width" ? 1 : 0;
-      input.max = key === "width" ? 100 : 1000;
-      input.onblur = () => {
-        input.value = b[key] ?? fallback;
-      };
-    }
-    input.addEventListener("input", () => {
-      if (
-        input.composing ||
-        (type === "number" && (input.value === "" || !input.validity.valid))
-      )
-        return;
-      const value =
-        type === "number"
-          ? Math.min(1000, Math.max(0, Number(input.value)))
-          : input.value;
-      mutate(() => (b[key] = value));
-    });
-    input.addEventListener("compositionstart", () => (input.composing = true));
-    input.addEventListener("compositionend", () => {
-      input.composing = false;
-      input.dispatchEvent(new Event("input"));
-    });
-    l.append(input);
-    panel.append(l);
-  }
-  const l = el("label", "配置"),
-    select = el("select");
-  for (const [value, title] of [
-    ["full", "全幅・上下"],
-    ["half", "二分の一"],
-    ["third", "三分の一"],
-    ["two-thirds", "三分の二"],
-  ]) {
-    const opt = el("option", title);
-    opt.value = value;
-    select.append(opt);
-  }
-  select.value = b.layout ?? "full";
-  select.onchange = () =>
-    mutate(() => {
-      b.layout = select.value;
-      if (layoutSpan(b) === 6) b.rowId = "";
-    }).then(properties);
-  l.append(select);
-  panel.append(l);
-  const next = doc.blocks[doc.blocks.indexOf(b) + 1];
-  if (next && layoutSpan(b) + layoutSpan(next) <= 6) {
-    const label = el("label", "次のブロックと同じ行にする");
-    const input = el("input");
-    input.type = "checkbox";
-    input.checked = Boolean(b.rowId && b.rowId === next.rowId);
-    input.onchange = () =>
-      mutate(() => {
-        if (input.checked) {
-          b.rowId ||= b.id;
-          next.rowId = b.rowId;
-        } else next.rowId = "";
-      });
-    label.prepend(input);
-    panel.append(label);
-  }
-  field("図・本文の幅（%）", "width", "number", 100);
-  field("上下の余白（px）", "space", "number", 16);
-  if (b.type === "image") {
-    field("画像URL", "src");
-    field("代替説明", "alt");
-  }
-  if (["reservation", "interactive"].includes(b.type)) {
-    const l = el("label", "図の実装"),
-      s = el("select");
-    const empty = el("option", "制作予約（未実装）");
-    empty.value = "";
-    s.append(empty);
-    for (const [id, title] of Object.entries(examples)) {
-      const opt = el("option", title);
-      opt.value = id;
-      s.append(opt);
-    }
-    s.value = b.ref || "";
-    s.onchange = () =>
-      mutate(() => {
-        b.ref = s.value;
-        b.type = s.value ? "interactive" : "reservation";
-        b.state = s.value ? "ready" : "planned";
-      }).then(properties);
-    l.append(s);
-    panel.append(l);
-    field("制作指示（閲覧には出ません）", "instructions", "textarea");
-    field("想定高さ（px）", "height", "number", 240);
-    panel.append(el("small", "図ID: " + b.id));
-  }
+  const index = doc.blocks.findIndex((b) => b.id === selected);
+  renderInspector(doc.blocks[index], doc.blocks[index + 1], mutate, properties);
 }
-function openFormula(target, id) {
-  formulaTarget = { target, id };
-  $("#latex").value = target.dataset.inlineMath;
+function openFormula(target, id, range = null) {
+  formulaTarget = { target, id, range };
+  $("#latex").value = target?.dataset.inlineMath ?? "";
   $("#formula-error").textContent = "";
   $("#formula-preview").replaceChildren();
   $("#formula-dialog").showModal();
@@ -394,12 +278,7 @@ $("#insert-math").onclick = () => {
   if (!current() || !["heading", "paragraph"].includes(current().type))
     return notice("数式を入れる段落を選んでください");
   rememberSelection();
-  formulaTarget = { target: null, id: selected, range: selection };
-  $("#latex").value = "";
-  $("#formula-error").textContent = "";
-  $("#formula-preview").replaceChildren();
-  $("#formula-dialog").showModal();
-  $("#latex").focus();
+  openFormula(null, selected, selection);
 };
 $("#formula-cancel").onclick = () => $("#formula-dialog").close();
 $("#formula-apply").onclick = async () => {
@@ -430,14 +309,7 @@ $("#formula-apply").onclick = async () => {
       target.dataset.tex = tex;
       await SiteMath.render(target);
     } else {
-      const span = el("span");
-      span.dataset.inlineMath = tex;
-      span.dataset.tex = tex;
-      span.className = "inline-math";
-      span.contentEditable = "false";
-      span.tabIndex = 0;
-      span.setAttribute("role", "button");
-      span.setAttribute("aria-label", "数式を編集: " + tex);
+      const span = inlineMath(tex);
       if (range && root.contains(range.startContainer)) {
         range.deleteContents();
         range.insertNode(span);

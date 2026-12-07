@@ -8,6 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PUBLIC_PAGES = (".nojekyll", "index.html", "sets.html", "fibers.html")
 STUDIO_DEMO_FILES = (
     "app.js",
+    "inspector.js",
     "model.js",
     "panels.js",
     "registry.js",

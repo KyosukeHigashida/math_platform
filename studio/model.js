@@ -1,3 +1,5 @@
+export const MAX_BLOCKS = 500;
+export const MAX_INLINE = 10000;
 export const clone = (value) => structuredClone(value);
 export function parseText(text = "") {
   const result = [];
@@ -19,14 +21,14 @@ export function migrate(value) {
     !value ||
     ![1, 2].includes(value.version) ||
     !Array.isArray(value.blocks) ||
-    value.blocks.length > 500
+    value.blocks.length > MAX_BLOCKS
   )
     throw Error("対応していない原稿形式");
   const doc = clone(value),
     ids = new Set();
   for (const b of doc.blocks) {
     if (
-      typeof b.id !== "string" ||
+      typeof b?.id !== "string" ||
       !b.id ||
       ids.has(b.id) ||
       ![
@@ -39,6 +41,10 @@ export function migrate(value) {
       ].includes(b.type)
     )
       throw Error("ブロックの形式が不正");
+    if (b.slot !== undefined && (!doc.lesson || b.slot !== b.id))
+      throw Error("既存教材の本文参照が不正");
+    if (b.pairSide !== undefined && !["left", "right"].includes(b.pairSide))
+      throw Error("図の配置が不正");
     ids.add(b.id);
     if (["heading", "paragraph"].includes(b.type)) {
       if (value.version === 1) b.content = parseText(b.text);
@@ -46,7 +52,7 @@ export function migrate(value) {
         !Array.isArray(b.content) ||
         b.content.some(
           (n) =>
-            !["text", "strong", "math"].includes(n.type) ||
+            !["text", "strong", "math", "paragraph-break", "line-break"].includes(n?.type) ||
             typeof n.text !== "string",
         )
       )
@@ -91,7 +97,8 @@ export function layoutPositions(blocks) {
       used = 0;
     }
     group = b.rowId;
-    const position = { row, column: used + 1, span };
+    const position = { row, column: b.pairSide === "right" ? 4 :
+      b.pairSide === "left" ? 1 : used + 1, span };
     used += span;
     return position;
   });
@@ -136,13 +143,21 @@ export function inlineFromDOM(root) {
       return;
     }
     if (node.tagName === "BR") {
-      add("text", "\n");
+      if (!node.hasAttribute("data-editor-tail")) {
+        result.push({
+          type: node.hasAttribute("data-paragraph") ? "paragraph-break" : "line-break",
+          text: "",
+        });
+      }
       return;
     }
     for (const child of node.childNodes)
       walk(child, strong || ["STRONG", "B"].includes(node.tagName));
     if (["DIV", "P"].includes(node.tagName) && node !== root) add("text", "\n");
   }
+  if (root.childNodes.length === 1 && root.firstChild.nodeName === "BR" &&
+      !root.firstChild.hasAttribute("data-line") && !root.firstChild.hasAttribute("data-paragraph"))
+    return [{ type: "text", text: "" }];
   for (const child of root.childNodes) walk(child);
   return result.length ? result : [{ type: "text", text: "" }];
 }

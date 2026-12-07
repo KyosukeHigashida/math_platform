@@ -8,7 +8,10 @@
   <title>写像とファイバー — 数学の余白</title>
   <link rel="stylesheet" href="assets/style.css">
   <script src="assets/math.js" defer></script>
-  <script src="assets/fibers.js" defer></script>
+  <script type="module">
+    import { mountFibers } from './assets/fibers.js';
+    mountFibers(document.querySelector('main'));
+  </script>
 </head>
 <body>
   <header class="site-header"><a class="wordmark" href="index.html">数学の余白</a><a class="back-link" href="index.html">← トップへ</a></header>

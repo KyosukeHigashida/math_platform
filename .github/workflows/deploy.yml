@@ -113,10 +113,17 @@ jobs:
             sleep 1
           done
           bash tests/run-functional.sh browser
+      - name: Exercise complete writing and publication in Chromium and Firefox
+        id: writing
+        if: '!cancelled()'
+        run: |
+          chown "$(id -u):$(id -g)" /github/home
+          node tests/studio-review/writing.mjs
       - name: Capture studio screens and compare approved images
         if: '!cancelled()'
         env:
           REVIEW_FUNCTIONAL_STATUS: ${{ steps.functional.outcome }}
+          REVIEW_WRITING_STATUS: ${{ steps.writing.outcome }}
           REVIEW_INVARIANT_STATUS: ${{ needs.studio-invariants.result }}
         run: |
           # Firefox expects the runner-provided home directory to be owned by

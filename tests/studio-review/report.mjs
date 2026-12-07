@@ -44,6 +44,7 @@ const invariantFailures = result.cases.flatMap((entry) =>
 for (const [scope, state] of Object.entries({
   "保存・モデル": process.env.REVIEW_INVARIANT_STATUS,
   "Playwright 機能": process.env.REVIEW_FUNCTIONAL_STATUS,
+  "執筆から公開用書出し": process.env.REVIEW_WRITING_STATUS,
 })) {
   if (state && state !== "success")
     invariantFailures.push({ message: `${scope}: ${state}` });
@@ -152,6 +153,12 @@ if (process.env.GITHUB_ACTIONS && before.cases.length) {
   }
 }
 
+let writing;
+try {
+  writing = JSON.parse(await readFile(path.join(out, "writing", "results.json")));
+} catch (error) {
+  if (error.code !== "ENOENT") throw error;
+}
 const lines = [
   "# 制作スタジオの画面レビュー",
   "",
@@ -179,6 +186,19 @@ const lines = [
   "編集・閲覧は全ページ、操作中の画面はビューポートを撮影。保存失敗と競合は意図的に発生させています。",
   "",
 ];
+if (writing) {
+  lines.push("## 執筆から公開用書出し", "", "[操作結果 JSON](writing/results.json)", "");
+  for (const entry of writing.engines) {
+    lines.push(
+      `### ${entry.engine}`, "",
+      ...entry.steps.map((step) => `- 成功 ${step}`),
+      ...entry.errors.map(() => "- 失敗。詳細は操作結果JSONを参照。"),
+      "",
+      entry.images.map((file) => `[${file}](writing/${file})`).join(" · "),
+      "",
+    );
+  }
+}
 for (const entry of result.cases) {
   lines.push(
     `## ${entry.engine} · ${entry.profile}`,
@@ -250,6 +270,6 @@ const diffs = visual.comparisons
   .join("");
 await writeFile(
   path.join(out, "index.html"),
-  `<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>制作スタジオの画面レビュー</title><h1>制作スタジオの画面レビュー</h1><p>対象コミット <code>${escape(result.sha)}</code></p><p>${link("../studio-review/", "操作用レビューサイト")} · ${link("review.md", "レビュー結果 Markdown")} · ${link("results.json", "レイアウト計測と操作結果 JSON")} · ${link("visual.json", "視覚比較 JSON")} · ${link("before-after.json", "前後比較 JSON")}${result.run ? ` · ${link(result.run, "Actions実行")}` : ""}</p><p>A 不変条件 ${invariantFailures.length ? "失敗" : "成功"} · B ${escape(visual.status)} · C 開発中（報告のみ） · ${link("quality.json", "判定の詳細")}</p>${gallery}${before.cases.length ? `<h2>変更前と変更後</h2><ul>${before.cases.map((pair) => `<li>${pair.engine} / ${pair.profile} 本文開始 ${pair.firstBlockY.map(Math.round).join(" → ")} px、幅 ${pair.width.map(Math.round).join(" → ")} px。 ${pair.images.map((image) => link(image.before, image.state + " 前") + " / " + link(image.after, "後")).join(" · ")}</li>`).join("")}</ul>` : ""}${diffs ? `<h2>視覚差分</h2><ul>${diffs}</ul>` : ""}</html>\n`,
+  `<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>制作スタジオの画面レビュー</title><h1>制作スタジオの画面レビュー</h1><p>対象コミット <code>${escape(result.sha)}</code></p><p>${link("../studio-review/", "操作用レビューサイト")} · ${link("review.md", "レビュー結果 Markdown")} · ${link("results.json", "レイアウト計測と操作結果 JSON")} · ${link("visual.json", "視覚比較 JSON")} · ${link("before-after.json", "前後比較 JSON")}${result.run ? ` · ${link(result.run, "Actions実行")}` : ""}</p><p>A 不変条件 ${invariantFailures.length ? "失敗" : "成功"} · B ${escape(visual.status)} · C 開発中（報告のみ） · ${link("quality.json", "判定の詳細")}</p>${writing ? `<p>${link("writing/results.json", "執筆・再起動・公開用書出しの操作結果")}</p><ul>${writing.engines.flatMap(({ images }) => images).map((file) => `<li>${link("writing/" + file, file)}</li>`).join("")}</ul>` : ""}${gallery}${before.cases.length ? `<h2>変更前と変更後</h2><ul>${before.cases.map((pair) => `<li>${pair.engine} / ${pair.profile} 本文開始 ${pair.firstBlockY.map(Math.round).join(" → ")} px、幅 ${pair.width.map(Math.round).join(" → ")} px。 ${pair.images.map((image) => link(image.before, image.state + " 前") + " / " + link(image.after, "後")).join(" · ")}</li>`).join("")}</ul>` : ""}${diffs ? `<h2>視覚差分</h2><ul>${diffs}</ul>` : ""}</html>\n`,
 );
 if (invariantFailures.length || visual.failures.length) process.exitCode = 1;

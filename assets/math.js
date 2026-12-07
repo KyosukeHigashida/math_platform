@@ -37,7 +37,7 @@
     script.onerror = () => reject(new Error('MathJax failed to load'));
     document.head.append(script);
   });
-  async function renderElement(element) {
+  async function renderElement(element, draft) {
     const tex = element.dataset.tex;
     if (element.dataset.renderedTex === tex && element.dataset.mathState === 'ready') return;
     try {
@@ -59,16 +59,16 @@
       element.dataset.renderedTex = tex;
       element.dataset.mathState = 'ready';
     } catch (error) {
-      report(error, element);
+      if (!draft) report(error, element);
       throw error;
     }
   }
-  function render(root = document) {
+  function render(root = document, { draft = false } = {}) {
     const task = queue.then(async () => {
       await engineReady;
       const elements = [...root.querySelectorAll('[data-tex]')];
       if (root.matches?.('[data-tex]')) elements.unshift(root);
-      for (const element of elements) await renderElement(element);
+      for (const element of elements) await renderElement(element, draft);
       // Install MathJax output/accessibility styles after programmatic conversion.
       MathJax.startup.document.updateDocument();
     });

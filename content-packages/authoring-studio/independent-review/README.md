@@ -15,6 +15,8 @@ GitHub Actionsが固定教材を実際のスタジオで開き、ChromiumとFire
 
 ローカルでは使い捨ての原稿フォルダで `python3 studio/server.py --port 3002 --drafts /tmp/studio-review-drafts` を起動し、`npm ci --prefix tests/studio-review`、`npx --prefix tests/studio-review playwright install chromium firefox`、`node tests/studio-review/capture.mjs`、`node tests/studio-review/report.mjs` を実行する。既存原稿が入ったフォルダは使わない。CIと同じ画像比較には、workflowの固定Dockerイメージ、同じフォントとOSが必要。ローカル結果は `_studio-review/` に生成される。
 
+通常CIの `writing/results.json` は、ChromiumとFirefoxで既存教材・新規原稿を編集し、サーバーを再起動して内容を照合し、公開候補HTMLとその操作を確認した結果。保存領域は実行ごとの使い捨てであり、撮影する編集内容には試験用の文章を使う。ローカルでは `node tests/studio-review/writing.mjs` を実行する。
+
 ## 基準画像を承認する
 
 レポートのHTMLと `quality.json` には次の判定がある。

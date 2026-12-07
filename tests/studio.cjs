@@ -45,8 +45,10 @@ const base = process.env.TEST_URL || "http://127.0.0.1:3002/";
     await text.press("End");
     await page.keyboard.type(" more");
     assert.equal(await text.locator(".inline-math").count(), 1);
-    await page.locator("#kind").selectOption("interactive");
     await page.locator("#add").click();
+    await page.getByRole("button", { name: "既存の図" }).click();
+    await page.locator("#insert-example").selectOption("school");
+    await page.locator('#insert-fields button[type="submit"]').click();
     await page.waitForSelector('.school-example[data-ready="true"]');
     await page.getByRole("button", { name: "教員", exact: true }).click();
     const school = page.locator(".school-example");
@@ -73,28 +75,17 @@ const base = process.env.TEST_URL || "http://127.0.0.1:3002/";
         .innerText()
         .then((t) => t.includes("追記")),
     );
-    // Enter splits a paragraph, undo/redo restore it without remounting the figure.
+    // Enter creates an internal paragraph. Undo and redo never change the layout block count.
     const editable = page.locator('.content[contenteditable="true"]').nth(1);
     await editable.focus();
-    await page.keyboard.press("End");
+    await page.keyboard.press("Control+End");
     await page.keyboard.press("Enter");
-    await page.waitForFunction(
-      () =>
-        document.querySelectorAll('.content[contenteditable="true"]').length ===
-        3,
-    );
+    assert.equal(await editable.locator("br[data-paragraph]").count(), 1);
+    assert.equal(await page.locator('.content[contenteditable="true"]').count(), 2);
     await page.locator("#undo").click();
-    await page.waitForFunction(
-      () =>
-        document.querySelectorAll('.content[contenteditable="true"]').length ===
-        2,
-    );
+    await editable.locator("br[data-paragraph]").waitFor({ state: "detached" });
     await page.locator("#redo").click();
-    await page.waitForFunction(
-      () =>
-        document.querySelectorAll('.content[contenteditable="true"]').length ===
-        3,
-    );
+    await editable.locator("br[data-paragraph]").waitFor({ state: "attached" });
     // Synthetic composition validates the save boundary, not a real OS IME.
     const lastText = page.locator('.content[contenteditable="true"]').last();
     await lastText.evaluate((node) => {

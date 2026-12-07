@@ -9,10 +9,12 @@ PUBLIC_PAGES = (".nojekyll", "index.html", "sets.html", "fibers.html")
 STUDIO_DEMO_FILES = (
     "app.js",
     "inspector.js",
+    "lessons.js",
     "model.js",
     "panels.js",
     "registry.js",
     "render.js",
+    "selection.js",
     "storage.js",
     "review-storage.js",
     "style.css",

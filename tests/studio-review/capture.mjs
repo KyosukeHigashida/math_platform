@@ -269,7 +269,7 @@ async function runCase(browser, engine, profile, [width, height]) {
     await page.evaluate(() => scrollTo(0, 0));
     await page.locator("#inspector-toggle").click();
     await shot("settings", "#inspector");
-    const settings = page.locator("#properties textarea");
+    const settings = page.locator("#inspector-properties textarea");
     assert.ok(await settings.isVisible());
     await settings.fill("架空の教材に添える図のラフ");
     if (width < 1370) {

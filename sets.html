@@ -9,7 +9,10 @@
   <link rel="stylesheet" href="assets/style.css">
   <link rel="stylesheet" href="assets/sets.css">
   <script src="assets/math.js" defer></script>
-  <script src="assets/sets.js" defer></script>
+  <script type="module">
+    import { mountSetArrangement } from './assets/sets.js';
+    mountSetArrangement(document.querySelector('main'));
+  </script>
 </head>
 <body>
   <header class="site-header"><a class="wordmark" href="index.html">数学の余白</a><a href="index.html">← 目次へ</a></header>

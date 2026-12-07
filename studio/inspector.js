@@ -2,8 +2,8 @@ import { layoutSpan } from "./model.js";
 import { examples } from "./registry.js";
 import { el } from "./render.js";
 
-export function renderInspector(b, next, mutate, refresh) {
-  const panel = document.getElementById("properties");
+export function renderInspector(b, next, mutate, refresh, pair) {
+  const panel = document.getElementById("inspector-properties");
   const selectedLabel = document.getElementById("selected-label");
   panel.replaceChildren();
   for (const id of ["move-up", "move-down", "delete"])
@@ -22,6 +22,25 @@ export function renderInspector(b, next, mutate, refresh) {
       interactive: "図",
       reservation: "制作予約",
     }[b.type];
+  if (pair) {
+    const label = el("label", "文章と図の配置");
+    const select = el("select");
+    for (const [value, title] of [
+      ["stacked", "上下に並べる"],
+      ["left", "文章の左に図"],
+      ["right", "文章の右に図"],
+    ]) select.add(new Option(title, value));
+    select.value = pair.value;
+    select.onchange = () => pair.apply(select.value);
+    label.append(select);
+    panel.append(label);
+  }
+  if (b.slot) {
+    for (const id of ["move-up", "move-down", "delete"])
+      document.getElementById(id).disabled = true;
+    panel.append(el("p", "元の教材の構造を保持します。本文や数式は直接編集できます。"));
+    return;
+  }
   function field(label, key, type = "text", fallback = "") {
     const l = el("label", label),
       input = el(type === "textarea" ? "textarea" : "input");
@@ -69,12 +88,19 @@ export function renderInspector(b, next, mutate, refresh) {
   select.value = b.layout ?? "full";
   select.onchange = () =>
     mutate(() => {
+      if (b.pairSide) {
+        for (const item of [b, pair?.partner].filter(Boolean)) {
+          delete item.pairSide;
+          item.rowId = "";
+          item.layout = "full";
+        }
+      }
       b.layout = select.value;
       if (layoutSpan(b) === 6) b.rowId = "";
     }).then(refresh);
   l.append(select);
   panel.append(l);
-  if (next && layoutSpan(b) + layoutSpan(next) <= 6) {
+  if (!b.pairSide && next && !next.slot && layoutSpan(b) + layoutSpan(next) <= 6) {
     const label = el("label", "次のブロックと同じ行にする");
     const input = el("input");
     input.type = "checkbox";

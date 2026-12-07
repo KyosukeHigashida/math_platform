@@ -5,7 +5,7 @@ from shutil import copyfile
 
 target = Path(sys.argv[1]) / "studio-review"
 target.mkdir(exist_ok=False)
-for name in ("app.js", "model.js", "registry.js", "render.js", "storage.js", "review-storage.js", "style.css"):
+for name in ("app.js", "model.js", "panels.js", "registry.js", "render.js", "storage.js", "review-storage.js", "style.css"):
     copyfile(Path("studio") / name, target / name)
 
 html = Path("studio/index.html").read_text()

@@ -10,98 +10,199 @@
     <script src="../assets/math.js" defer></script>
   </head>
   <body>
-    <p class="review-banner" hidden>
-      <strong>制作スタジオのレビュー用デモ</strong>。架空の教材を編集できます。保存はこのタブ内の試行で、再読み込みすると初期状態に戻ります。
-      <a href="../review-results/">自動レビュー結果</a>
-    </p>
     <div class="studio-controls">
-    <header>
-      <strong>数学制作スタジオ</strong><button id="save">保存 Ctrl+S</button
-      ><button id="mode">原稿を閲覧する</button
-      ><span id="status" role="status">原稿を開くか新規作成してください</span
-      ><small id="save-path">保存先未選択</small>
-    </header>
-    <nav id="tools" aria-label="編集操作">
-      <select id="kind" aria-label="追加する内容">
-        <option value="paragraph">段落</option>
-        <option value="heading">見出し</option>
-        <option value="formula">独立数式</option>
-        <option value="image">画像</option>
-        <option value="interactive">既存図</option>
-        <option value="reservation">制作予約</option></select
-      ><button id="add-before">選択の前に追加</button
-      ><button id="add">選択の後に追加</button
-      ><button id="insert-math">数式を挿入</button
-      ><button id="strong">太字</button><button id="undo">取り消す</button
-      ><button id="redo">やり直す</button>
-    </nav>
-    </div>
-    <section class="reading-guide">
-      <details open>
-        <summary>原稿を開く・保存する</summary>
-        <p class="local-save-help">
-          初めて使うときは「新規原稿」。以後は同じファイルに自動保存します。保存失敗・競合が出た場合は原稿を閉じずに確認してください。
-        </p>
-        <div class="file-actions">
-          <button id="new">新規原稿</button
-          ><label
-            >保存済み原稿
-            <select id="drafts"></select></label
-          ><button id="open-draft">原稿を開く</button
-          ><button id="refresh">一覧更新</button
-          ><button id="save-as">別名保存</button
-          ><button id="restore-backup">直前のバックアップを開く</button>
+      <header class="studio-header">
+        <button
+          id="manuscripts-toggle"
+          type="button"
+          aria-controls="manuscripts"
+          aria-expanded="false"
+        >
+          原稿
+        </button>
+        <div class="draft-identity">
+          <span class="studio-name">数学制作スタジオ</span>
+          <strong id="draft-title">無題の原稿</strong>
         </div>
-        <p id="directory"></p>
-        <p class="local-save-help">
-          ファイルは手元のディスクが正本です。GitHubで共有するには別途commit/pushが必要です。自動pushはしません。
-        </p>
-        <details class="local-save-help">
-          <summary>JSONの取込み・手動バックアップ</summary>
-          <button id="open">原稿JSONを取り込む</button
-          ><button id="export">JSONバックアップを書き出す</button>
-          <p>取込後は「別名保存」で通常の自動保存を開始してください。</p>
-        </details>
-      </details>
-      <details>
-        <summary>完成済み教材・使い方</summary>
-        <p>
-          <a href="../sets.html" target="_blank" rel="noopener"
-            >集合とは何か（別タブ）</a
+        <div class="header-actions">
+          <span id="status" role="status">保存先未選択</span>
+          <button
+            id="save"
+            type="button"
+            aria-keyshortcuts="Control+s Meta+s"
+            title="保存 Ctrl+S"
           >
-          /
-          <a href="../fibers.html" target="_blank" rel="noopener"
-            >写像とファイバー（別タブ）</a
+            保存
+          </button>
+          <button id="mode" type="button">閲覧</button>
+          <button
+            id="inspector-toggle"
+            type="button"
+            aria-controls="inspector"
+            aria-expanded="false"
           >
-        </p>
-        <p>
-          本文をクリックして入力します。数式は描画したまま残り、数式を押すとその式だけ編集できます。Enterで段落を分割、Shift+Enterで改行。選択したブロックの前後に追加でき、図の設定は下の「選択ブロックの設定」で変更します。閲覧への切替は公開操作ではありません。
-        </p>
-      </details>
-    </section>
-    <p id="notice" role="alert"></p>
-    <div id="conflict" hidden>
-      <p>
-        ディスクの変更を上書きしていません。手元の編集を残すには「別名保存」またはJSONバックアップを使用してください。
-      </p>
-      <button id="reload-disk">ディスク版を開く</button>
+            設定
+          </button>
+        </div>
+      </header>
+      <nav id="tools" aria-label="編集操作">
+        <div class="tool-group" role="group" aria-label="ブロックを挿入">
+          <select id="kind" aria-label="追加する内容">
+            <option value="paragraph">段落</option>
+            <option value="heading">見出し</option>
+            <option value="formula">独立数式</option>
+            <option value="image">画像</option>
+            <option value="interactive">既存図</option>
+            <option value="reservation">制作予約</option>
+          </select>
+          <button id="add-before" type="button" title="選択ブロックの前に追加">
+            前に追加
+          </button>
+          <button id="add" type="button" title="選択ブロックの後に追加">
+            後に追加
+          </button>
+        </div>
+        <div class="tool-group" role="group" aria-label="本文の組版">
+          <button id="insert-math" type="button">数式</button>
+          <button id="strong" type="button">太字</button>
+        </div>
+        <div class="tool-group" role="group" aria-label="編集履歴">
+          <button id="undo" type="button">取り消す</button>
+          <button id="redo" type="button">やり直す</button>
+        </div>
+      </nav>
     </div>
-    <main class="article" id="document"></main>
-    <aside id="inspector">
-      <details>
-        <summary id="selected-label">選択ブロックの設定</summary>
-        <button id="move-up">上へ</button><button id="move-down">下へ</button
-        ><button id="delete">削除</button>
-        <div id="properties"></div>
-      </details>
-    </aside>
-    <dialog id="formula-dialog">
-      <h2>数式を編集</h2>
+
+    <div class="editor-grid">
+      <div id="manuscripts-rail" class="panel-rail">
+        <aside
+          id="manuscripts"
+          class="studio-panel"
+          aria-labelledby="manuscripts-title"
+          hidden
+        >
+          <div class="panel-heading">
+            <h2 id="manuscripts-title">原稿管理</h2>
+            <button
+              type="button"
+              data-close-panel="manuscripts"
+              aria-label="原稿管理を閉じる"
+            >
+              閉じる
+            </button>
+          </div>
+          <p class="review-banner" hidden>
+            レビュー用デモです。タブ内の変更は再読み込みで初期化されます。<a
+              href="../review-results/"
+              >撮影結果を読む</a
+            >
+          </p>
+          <label
+            >保存済み原稿
+            <select id="drafts"></select
+          ></label>
+          <div class="panel-actions">
+            <button id="open-draft" type="button" class="primary-button">
+              原稿を開く
+            </button>
+            <button id="new" type="button">新規原稿</button>
+            <button id="refresh" type="button">一覧更新</button>
+          </div>
+          <p id="save-path" class="panel-note">保存先未選択</p>
+          <p id="directory" class="panel-note"></p>
+          <details>
+            <summary>保存・復旧</summary>
+            <div class="panel-actions">
+              <button id="save-as" type="button">別名保存</button>
+              <button id="restore-backup" type="button">
+                直前のバックアップを開く
+              </button>
+            </div>
+            <div class="panel-actions local-save-help">
+              <button id="open" type="button">原稿JSONを取り込む</button>
+              <button id="export" type="button">JSONを書き出す</button>
+            </div>
+            <p class="local-save-help">
+              保存先は手元のディスクです。GitHubへの共有にはcommitとpushが必要です。
+            </p>
+          </details>
+          <details>
+            <summary>教材と使い方</summary>
+            <ul>
+              <li>
+                <a href="../sets.html" target="_blank" rel="noopener"
+                  >集合とは何か</a
+                >
+              </li>
+              <li>
+                <a href="../fibers.html" target="_blank" rel="noopener"
+                  >写像とファイバー</a
+                >
+              </li>
+            </ul>
+            <p>
+              本文をクリックして入力します。数式だけを押して編集できます。Enterで段落を分割し、Shift+Enterで改行します。
+            </p>
+          </details>
+        </aside>
+      </div>
+      <div class="document-column">
+        <p id="notice" role="alert"></p>
+        <div id="conflict" class="studio-alert" hidden>
+          <p>
+            ディスク版が更新されています。作業中の原稿を残すには、原稿管理から別名保存してください。
+          </p>
+          <button id="reload-disk" type="button">ディスク版を開く</button>
+        </div>
+        <main class="article" id="document"></main>
+      </div>
+      <div id="inspector-rail" class="panel-rail">
+        <aside
+          id="inspector"
+          class="studio-panel"
+          aria-labelledby="inspector-title"
+          hidden
+        >
+          <div class="panel-heading">
+            <h2 id="inspector-title">ブロック設定</h2>
+            <button
+              type="button"
+              data-close-panel="inspector"
+              aria-label="ブロック設定を閉じる"
+            >
+              閉じる
+            </button>
+          </div>
+          <p id="selected-label" class="panel-note">
+            本文のブロックを選択してください
+          </p>
+          <div id="properties"></div>
+          <div class="panel-actions block-actions">
+            <button id="move-up" type="button">上へ</button>
+            <button id="move-down" type="button">下へ</button>
+            <button id="delete" type="button" class="danger-button">
+              削除
+            </button>
+          </div>
+        </aside>
+      </div>
+    </div>
+    <dialog id="studio-drawer" class="studio-dialog studio-drawer"></dialog>
+    <dialog
+      id="formula-dialog"
+      class="studio-dialog"
+      aria-labelledby="formula-title"
+    >
+      <h2 id="formula-title">数式を編集</h2>
       <label>LaTeX<textarea id="latex" rows="4"></textarea></label>
       <div id="formula-preview"></div>
       <p id="formula-error" role="alert"></p>
-      <button id="formula-apply">確定</button
-      ><button id="formula-cancel">取消</button>
+      <div class="panel-actions">
+        <button id="formula-cancel" type="button">取消</button>
+        <button id="formula-apply" type="button" class="primary-button">
+          確定
+        </button>
+      </div>
     </dialog>
     <input id="file" type="file" accept="application/json,.json" hidden />
     <script type="module" src="app.js"></script>

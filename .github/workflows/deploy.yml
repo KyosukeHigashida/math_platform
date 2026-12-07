@@ -9,6 +9,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   studio-review:
@@ -29,6 +30,14 @@ jobs:
           echo '4a2515eb6db3978b897fef9709ed0d2b1f4c6c4df4d83d6c4ef65f71f1b1f502  /tmp/studio-review-noto.deb' | sha256sum -c -
           dpkg -i /tmp/studio-review-noto.deb
           npm ci --prefix tests/studio-review --ignore-scripts
+      - name: Fetch the prior unapproved UI review for comparison
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          run-id: 47845220450
+          name: studio-review
+          github-token: ${{ github.token }}
+          path: /tmp/studio-prior-review
       - name: Capture studio screens and compare approved images
         run: |
           # Firefox expects the runner-provided home directory to be owned by
@@ -140,12 +149,12 @@ jobs:
           site="${SITE_URL%/}"
           for i in $(seq 1 12); do
             if curl -fsS --max-time 10 "$site/review-results/results.json" -o /tmp/studio-public.json &&
-               jq -e --arg sha "$GITHUB_SHA" '.sha == $sha and (.cases | length == 8)' /tmp/studio-public.json >/dev/null; then
+               jq -e --arg sha "$GITHUB_SHA" '.sha == $sha and (.cases | length == 12)' /tmp/studio-public.json >/dev/null; then
               break
             fi
             sleep 5
           done
-          jq -e --arg sha "$GITHUB_SHA" '.sha == $sha and (.cases | length == 8)' /tmp/studio-public.json
+          jq -e --arg sha "$GITHUB_SHA" '.sha == $sha and (.cases | length == 12)' /tmp/studio-public.json
           curl -fsS "$site/studio-review/" -o /tmp/studio-public.html
           grep -q 'data-studio-review' /tmp/studio-public.html
           curl -fsS "$site/review-results/review.md" -o /tmp/studio-public.md

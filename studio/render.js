@@ -1,3 +1,4 @@
+import { layoutPositions } from "./model.js";
 import { mountExample } from "./registry.js";
 export function el(tag, text) {
   const node = document.createElement(tag);
@@ -41,6 +42,7 @@ export class Renderer {
         entry.section.remove();
         this.nodes.delete(id);
       }
+    const positions = layoutPositions(doc.blocks);
     for (const [index, b] of doc.blocks.entries()) {
       let entry = this.nodes.get(b.id);
       if (!entry) {
@@ -55,17 +57,16 @@ export class Renderer {
         this.setup(entry, b.id);
       }
       const { section, content } = entry;
-      content.classList.toggle("textual", ["heading", "paragraph"].includes(b.type));
+      content.classList.toggle(
+        "textual",
+        ["heading", "paragraph"].includes(b.type),
+      );
       const current = this.root.children[index];
       if (current !== section) this.root.insertBefore(section, current || null);
-      section.style.gridColumn =
-        b.layout === "half"
-          ? "span 3"
-          : b.layout === "third"
-            ? "span 2"
-            : b.layout === "two-thirds"
-              ? "span 4"
-              : "1 / -1";
+      const { row, column, span } = positions[index];
+      section.dataset.blockType = b.type;
+      section.style.gridRow = row;
+      section.style.gridColumn = `${column} / span ${span}`;
       section.style.marginBlock = (b.space ?? 16) + "px";
       content.style.maxWidth = (b.width ?? 100) + "%";
       content.style.marginInline = "auto";

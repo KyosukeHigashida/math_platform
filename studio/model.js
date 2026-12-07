@@ -54,9 +54,49 @@ export function migrate(value) {
       delete b.text;
     }
   }
+  // Preserve the previous packing of legacy rows without changing the source file.
+  let used = 0,
+    group = "";
+  for (const b of doc.blocks) {
+    const span = layoutSpan(b);
+    if (b.rowId !== undefined && typeof b.rowId !== "string")
+      throw Error("行の識別子が不正");
+    if (b.rowId !== undefined || span === 6) {
+      b.rowId ??= "";
+      used = 0;
+      continue;
+    }
+    if (!used || used + span > 6) {
+      group = b.id;
+      used = 0;
+    }
+    b.rowId = group;
+    used += span;
+  }
   doc.version = 2;
   return doc;
 }
+export function layoutSpan(block) {
+  return { half: 3, third: 2, "two-thirds": 4 }[block.layout] ?? 6;
+}
+
+export function layoutPositions(blocks) {
+  let row = 0,
+    used = 0,
+    group = "";
+  return blocks.map((b) => {
+    const span = layoutSpan(b);
+    if (!b.rowId || b.rowId !== group || used + span > 6) {
+      row++;
+      used = 0;
+    }
+    group = b.rowId;
+    const position = { row, column: used + 1, span };
+    used += span;
+    return position;
+  });
+}
+
 export function block(type = "paragraph") {
   return {
     id: crypto.randomUUID(),
@@ -64,6 +104,7 @@ export function block(type = "paragraph") {
     content: [{ type: "text", text: "" }],
     text: "",
     layout: "full",
+    rowId: "",
     width: 100,
     space: 16,
     height: 240,

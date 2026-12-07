@@ -31,3 +31,26 @@ assert.throws(() =>
   }),
 );
 console.log("PASS non-destructive v1 migration and unsupported node rejection");
+
+const legacyRows = {
+  version: 2,
+  blocks: [
+    { id: "left", type: "image", layout: "third" },
+    { id: "right", type: "interactive", layout: "two-thirds" },
+    { id: "separate", type: "reservation", layout: "third" },
+  ],
+};
+const { layoutPositions } = await import("../studio/model.js");
+const paired = migrate(legacyRows);
+assert.equal(legacyRows.blocks[0].rowId, undefined);
+assert.deepEqual(
+  layoutPositions(paired.blocks).map(({ row }) => row),
+  [1, 1, 2],
+);
+const unrelated = { id: "new", type: "image", layout: "third", rowId: "" };
+assert.deepEqual(
+  layoutPositions([paired.blocks[0], unrelated, paired.blocks[1]]).map(
+    ({ row }) => row,
+  ),
+  [1, 2, 3],
+);

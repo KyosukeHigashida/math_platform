@@ -47,3 +47,5 @@
 画面レビューの設計、撮影条件、結果の取得、基準画像の承認方法は [制作スタジオの独立レビュー](content-packages/authoring-studio/independent-review/README.md) を参照する。公開する試用画面とレポートには架空の固定教材だけを使い、著者が承認するまで候補画像を基準として扱わない。
 
 制作スタジオの画面作業では [UI品質改善指示](content-packages/authoring-studio/ui-quality-review.md) を直近の優先順位として扱う。同じ教材を変更前後で撮影・目視比較し、著者が承認するまで基準候補として扱う。
+
+視覚的回帰テストは A（不変条件）・B（著者承認済み基準）・C（開発中の候補）で扱う。必須チェック、比較範囲、承認PRの手順は [視覚回帰テストの運用](content-packages/authoring-studio/independent-review/README.md#基準画像を承認する) を参照する。正式な承認記録と画像は、著者の明示承認に基づくPRでだけ更新する。

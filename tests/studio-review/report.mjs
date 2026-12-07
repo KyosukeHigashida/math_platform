@@ -1,119 +1,78 @@
-import {
-  readFile,
-  writeFile,
-  mkdir,
-  readdir,
-  copyFile,
-} from "node:fs/promises";
+import { readFile, writeFile, mkdir, copyFile } from "node:fs/promises";
 import path from "node:path";
-import pixelmatch from "pixelmatch";
-import { PNG } from "pngjs";
+import { evaluateVisual } from "./visual.mjs";
 
 const out = path.resolve(process.env.REVIEW_OUTPUT || "_studio-review");
-const baseline = new URL(
-  "../../content-packages/authoring-studio/independent-review/baseline/",
-  import.meta.url,
-);
 const result = JSON.parse(await readFile(path.join(out, "results.json")));
-const evaluated = result.cases
-  .flatMap((entry) => entry.screenshots)
-  .filter((file) => !file.endsWith("-diagnostic.png"))
-  .sort();
-let approval;
-try {
-  approval = JSON.parse(await readFile(new URL("approval.json", baseline)));
-} catch (error) {
-  if (error.code !== "ENOENT") throw error;
-}
-const visual = {
-  status: "基準画像の承認待ち",
-  reference: approval?.sha ?? null,
-  comparisons: [],
-};
-if (approval) {
-  if (
-    !/^[0-9a-f]{40}$/.test(approval.sha) ||
-    typeof approval.approval !== "string" ||
-    !approval.approval.trim()
-  ) {
-    throw new Error("approval.json に撮影SHAと著者の承認記録が必要です");
-  }
-  if (
-    JSON.stringify(approval.environment) !== JSON.stringify(result.environment)
-  ) {
-    visual.status = "撮影環境不一致";
-  } else {
-    const approved = (await readdir(new URL("screenshots/", baseline)))
-      .map((name) => `screenshots/${name}`)
-      .sort();
-    if (JSON.stringify(approved) !== JSON.stringify(evaluated))
-      visual.status = "撮影一覧不一致";
-    else visual.status = "一致";
-    for (const file of evaluated.filter((name) => approved.includes(name))) {
-      const oldImage = PNG.sync.read(await readFile(new URL(file, baseline)));
-      const newImage = PNG.sync.read(await readFile(path.join(out, file)));
-      const width = Math.max(oldImage.width, newImage.width);
-      const height = Math.max(oldImage.height, newImage.height);
-      const resized =
-        oldImage.width !== newImage.width ||
-        oldImage.height !== newImage.height;
-      const diff = new PNG({ width, height });
-      function pad(image) {
-        if (!resized) return image.data;
-        const padded = new PNG({ width, height });
-        PNG.bitblt(image, padded, 0, 0, image.width, image.height, 0, 0);
-        return padded.data;
-      }
-      const pixels = pixelmatch(
-        pad(oldImage),
-        pad(newImage),
-        diff.data,
-        width,
-        height,
-        { threshold: 0.1 },
-      );
-      const comparison = {
-        image: file,
-        pixels,
-        ratio: pixels / (width * height),
-        resized,
-      };
-      if (pixels || resized) {
-        if (visual.status === "一致") visual.status = "差分あり";
-        comparison.diff = `diffs/${path.basename(file)}`;
-        comparison.approved = `approved/${path.basename(file)}`;
-        await mkdir(path.join(out, "diffs"), { recursive: true });
-        await mkdir(path.join(out, "approved"), { recursive: true });
-        await writeFile(path.join(out, comparison.diff), PNG.sync.write(diff));
-        await writeFile(
-          path.join(out, comparison.approved),
-          await readFile(new URL(file, baseline)),
-        );
-      }
-      visual.comparisons.push(comparison);
-    }
-  }
-}
-await writeFile(
-  path.join(out, "visual.json"),
-  JSON.stringify(visual, null, 2) + "\n",
-);
 
 // Historical comparison evidence is separate from the approved baseline.
-const priorDirectory = "/tmp/studio-prior-review";
-const before = {
-  sha: "af3d9847c6bd143c068ef5ac17111b40237184fa",
-  run: "https://github.com/KyosukeHigashida/math_platform/actions/runs/47845220450",
-  artifactId: "16070861938",
-  cases: [],
-};
+const priorDirectory = process.env.REVIEW_PRIOR || "/tmp/studio-prior-review";
 let prior;
 try {
   prior = JSON.parse(await readFile(path.join(priorDirectory, "results.json")));
 } catch (error) {
   if (error.code !== "ENOENT") throw error;
 }
-if (prior?.sha === before.sha) {
+const before = {
+  sha: prior?.sha ?? null,
+  run: prior?.run ?? null,
+  cases: [],
+};
+const visual = await evaluateVisual({
+  out,
+  result,
+  prior,
+  priorDirectory,
+  baseline: process.env.REVIEW_BASELINE,
+});
+await writeFile(
+  path.join(out, "visual.json"),
+  JSON.stringify(visual, null, 2) + "\n",
+);
+const invariantFailures = result.cases.flatMap((entry) =>
+  [...entry.issues, ...entry.errors.map(({ message }) => message)].map(
+    (message) => ({
+      engine: entry.engine,
+      profile: entry.profile,
+      message,
+    }),
+  ),
+);
+for (const [scope, state] of Object.entries({
+  "保存・モデル": process.env.REVIEW_INVARIANT_STATUS,
+  "Playwright 機能": process.env.REVIEW_FUNCTIONAL_STATUS,
+})) {
+  if (state && state !== "success")
+    invariantFailures.push({ message: `${scope}: ${state}` });
+}
+await writeFile(
+  path.join(out, "quality.json"),
+  JSON.stringify(
+    {
+      A: {
+        status: invariantFailures.length ? "failed" : "passed",
+        failures: invariantFailures,
+      },
+      B: {
+        status: visual.failures.length
+          ? "failed"
+          : visual.approvedCount
+            ? "passed"
+            : "unapproved",
+        failures: visual.failures,
+      },
+      C: {
+        status: "report-only",
+        reference: visual.candidateReference,
+        count: visual.candidateCount,
+      },
+    },
+    null,
+    2,
+  ) + "\n",
+);
+
+if (prior) {
   await mkdir(path.join(out, "before"), { recursive: true });
   for (const previous of prior.cases) {
     const current = result.cases.find(
@@ -175,7 +134,17 @@ const lines = [
   "",
   "[計測・操作・エラーのJSON](results.json) | [視覚比較JSON](visual.json)",
   "",
-  `画像比較 **${visual.status}**${visual.reference ? `（基準 ${visual.reference}）` : ""}`,
+  `A 不変条件 **${invariantFailures.length ? "失敗" : "成功"}** · [詳細](quality.json)`,
+  ...invariantFailures.map(
+    ({ message }) => `- ${message.replaceAll("\n", " ")}`,
+  ),
+  `B **${visual.status}**（${visual.approvedCount}件）`,
+  ...visual.failures.map((failure) => `- ${failure}`),
+  `C 開発中の画面 ${visual.candidateCount}件（差分は報告のみ）・比較元 ${visual.candidateReference || "なし"}`,
+  ...(visual.candidateEnvironmentMatches === false
+    ? ["- 比較元と撮影環境が異なります"]
+    : []),
+  ...visual.candidateWarnings.map((warning) => `- ${warning}`),
   "",
   "編集・閲覧は全ページ、操作中の画面はビューポートを撮影。保存失敗と競合は意図的に発生させています。",
   "",
@@ -201,7 +170,9 @@ for (const entry of result.cases) {
 lines.push(
   "## 前後比較",
   "",
-  `変更前 \`${before.sha}\` · [実行](${before.run}) · artifact ${before.artifactId}`,
+  before.sha
+    ? `変更前 \`${before.sha}\` · [実行](${before.run})`
+    : "比較元未取得",
   "",
   "[比較計測 JSON](before-after.json)",
   "",
@@ -212,7 +183,7 @@ for (const pair of before.cases) {
   );
 }
 if (!before.cases.length)
-  lines.push("変更前の画像は元のActions実行から参照してください。");
+  lines.push("この実行では比較可能な変更前の画像がありません。");
 lines.push("");
 if (visual.comparisons.some((comparison) => comparison.diff)) {
   lines.push(
@@ -222,7 +193,7 @@ if (visual.comparisons.some((comparison) => comparison.diff)) {
       .filter((comparison) => comparison.diff)
       .map(
         (comparison) =>
-          `- [承認済み](${comparison.approved}) · [今回](${comparison.image}) · [差分](${comparison.diff}) — ${comparison.pixels} pixels`,
+          `- ${comparison.category} [比較元](${comparison.previous}) · [今回](${comparison.image}) · [差分](${comparison.diff}) — ${comparison.pixels} pixels`,
       ),
   );
 }
@@ -244,11 +215,11 @@ const diffs = visual.comparisons
   .filter((comparison) => comparison.diff)
   .map(
     (comparison) =>
-      `<li>${link(comparison.approved, "承認済み")} / ${link(comparison.image, "今回")} / ${link(comparison.diff, path.basename(comparison.diff))}</li>`,
+      `<li>${link(comparison.previous, `${comparison.category} 比較元`)} / ${link(comparison.image, "今回")} / ${link(comparison.diff, path.basename(comparison.diff))}</li>`,
   )
   .join("");
 await writeFile(
   path.join(out, "index.html"),
-  `<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>制作スタジオの画面レビュー</title><h1>制作スタジオの画面レビュー</h1><p>対象コミット <code>${escape(result.sha)}</code></p><p>${link("../studio-review/", "操作用レビューサイト")} · ${link("review.md", "レビュー結果 Markdown")} · ${link("results.json", "レイアウト計測と操作結果 JSON")} · ${link("visual.json", "視覚比較 JSON")} · ${link("before-after.json", "前後比較 JSON")}${result.run ? ` · ${link(result.run, "Actions実行")}` : ""}</p><p>画像比較 ${escape(visual.status)}</p>${gallery}${before.cases.length ? `<h2>変更前と変更後</h2><ul>${before.cases.map((pair) => `<li>${pair.engine} / ${pair.profile} 本文開始 ${pair.firstBlockY.map(Math.round).join(" → ")} px、幅 ${pair.width.map(Math.round).join(" → ")} px。 ${pair.images.map((image) => link(image.before, image.state + " 前") + " / " + link(image.after, "後")).join(" · ")}</li>`).join("")}</ul>` : ""}${diffs ? `<h2>視覚差分</h2><ul>${diffs}</ul>` : ""}</html>\n`,
+  `<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>制作スタジオの画面レビュー</title><h1>制作スタジオの画面レビュー</h1><p>対象コミット <code>${escape(result.sha)}</code></p><p>${link("../studio-review/", "操作用レビューサイト")} · ${link("review.md", "レビュー結果 Markdown")} · ${link("results.json", "レイアウト計測と操作結果 JSON")} · ${link("visual.json", "視覚比較 JSON")} · ${link("before-after.json", "前後比較 JSON")}${result.run ? ` · ${link(result.run, "Actions実行")}` : ""}</p><p>A 不変条件 ${invariantFailures.length ? "失敗" : "成功"} · B ${escape(visual.status)} · C 開発中（報告のみ） · ${link("quality.json", "判定の詳細")}</p>${gallery}${before.cases.length ? `<h2>変更前と変更後</h2><ul>${before.cases.map((pair) => `<li>${pair.engine} / ${pair.profile} 本文開始 ${pair.firstBlockY.map(Math.round).join(" → ")} px、幅 ${pair.width.map(Math.round).join(" → ")} px。 ${pair.images.map((image) => link(image.before, image.state + " 前") + " / " + link(image.after, "後")).join(" · ")}</li>`).join("")}</ul>` : ""}${diffs ? `<h2>視覚差分</h2><ul>${diffs}</ul>` : ""}</html>\n`,
 );
-if (approval && visual.status !== "一致") process.exitCode = 1;
+if (invariantFailures.length || visual.failures.length) process.exitCode = 1;

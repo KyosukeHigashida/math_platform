@@ -5,7 +5,10 @@ const base = process.env.TEST_URL || "http://127.0.0.1:3002/";
   const engine = process.env.BROWSER === "firefox" ? firefox : chromium;
   const browser = await engine.launch(
     engine === chromium
-      ? { executablePath: "/usr/bin/chromium", args: ["--no-sandbox"] }
+      ? {
+          executablePath: process.env.CHROMIUM_PATH || "/usr/bin/chromium",
+          args: ["--no-sandbox"],
+        }
       : { headless: true },
   );
   try {

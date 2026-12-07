@@ -6,13 +6,66 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      visual_probe:
+        description: Isolated visual-test probe (none runs the regular workflow)
+        type: choice
+        default: none
+        options:
+          - none
+          - unchanged
+          - approved-change
+          - candidate-change
+          - geometry
+          - missing-image
+          - missing-capture
+          - environment-change
 
 permissions:
   contents: read
   actions: read
 
 jobs:
+  visual-regression-contract:
+    runs-on: ubuntu-24.04
+    container:
+      image: mcr.microsoft.com/playwright:v1.58.2-noble@sha256:65cefd09a5e943921ecd3a6e5414c603db2eb161e9eb48f2e2ccc63486dc7dc0
+      options: --init --ipc=host
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm ci --prefix tests/studio-review --ignore-scripts
+      - name: Check visual and geometry verdicts on temporary copies
+        env:
+          PROBE: ${{ inputs.visual_probe || 'none' }}
+        run: |
+          if [ "$PROBE" = none ]; then
+            node tests/studio-review/probe.mjs
+          else
+            node tests/studio-review/probe.mjs "$PROBE"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: studio-regression-probes
+          path: _studio-probes/
+          if-no-files-found: warn
+
+  studio-invariants:
+    if: github.event_name != 'workflow_dispatch' || inputs.visual_probe == 'none'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate authoring persistence and models
+        run: |
+          python3 tests/studio-api.py
+          python3 tests/studio-restart.py
+          node tests/studio-storage.mjs
+          node tests/studio-model.mjs
+          node tests/examples-model.mjs
+
   studio-review:
+    needs: studio-invariants
+    if: ${{ !cancelled() && (github.event_name != 'workflow_dispatch' || inputs.visual_probe == 'none') }}
     runs-on: ubuntu-24.04
     container:
       image: mcr.microsoft.com/playwright:v1.58.2-noble@sha256:65cefd09a5e943921ecd3a6e5414c603db2eb161e9eb48f2e2ccc63486dc7dc0
@@ -30,15 +83,51 @@ jobs:
           echo '4a2515eb6db3978b897fef9709ed0d2b1f4c6c4df4d83d6c4ef65f71f1b1f502  /tmp/studio-review-noto.deb' | sha256sum -c -
           dpkg -i /tmp/studio-review-noto.deb
           npm ci --prefix tests/studio-review --ignore-scripts
-      - name: Fetch the prior unapproved UI review for comparison
+      - name: Find the prior successful main review
+        id: prior
+        continue-on-error: true
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { data } = await github.rest.actions.listWorkflowRuns({
+              ...context.repo, workflow_id: 'deploy.yml', branch: 'main',
+              event: 'push', status: 'success', per_page: 20,
+            });
+            const base = context.payload.pull_request?.base.sha || context.payload.before;
+            const runs = data.workflow_runs.filter(run => run.head_sha !== process.env.REVIEW_SHA);
+            const prior = runs.find(run => run.head_sha === base) || runs[0];
+            if (prior) core.setOutput('run_id', prior.id);
+      - name: Fetch the prior review for candidate comparisons
+        if: steps.prior.outputs.run_id != ''
         uses: actions/download-artifact@v4
         continue-on-error: true
         with:
-          run-id: 47845220450
+          run-id: ${{ steps.prior.outputs.run_id }}
           name: studio-review
           github-token: ${{ github.token }}
           path: /tmp/studio-prior-review
+      - name: Verify studio and existing lessons
+        id: functional
+        run: |
+          python3 studio/server.py --port 3002 --drafts /tmp/studio-functional-drafts &
+          studio_pid=$!
+          trap 'kill "$studio_pid"' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:3002/api/drafts >/dev/null; then break; fi
+            sleep 1
+          done
+          export TEST_URL=http://127.0.0.1:3002/
+          export NODE_PATH="$PWD/tests/studio-review/node_modules"
+          export CHROMIUM_PATH="$(node -p 'require("playwright").chromium.executablePath()')"
+          node tests/studio.cjs
+          node tests/browser.cjs
+          node tests/sets.cjs
+          node tests/examples-browser.cjs
       - name: Capture studio screens and compare approved images
+        if: '!cancelled()'
+        env:
+          REVIEW_FUNCTIONAL_STATUS: ${{ steps.functional.outcome }}
+          REVIEW_INVARIANT_STATUS: ${{ needs.studio-invariants.result }}
         run: |
           # Firefox expects the runner-provided home directory to be owned by
           # the container user. Leave all other runner directories untouched.
@@ -83,17 +172,10 @@ jobs:
 
   build:
     runs-on: ubuntu-latest
-    needs: studio-review
+    needs: [studio-review, studio-invariants, visual-regression-contract]
     steps:
       - name: Check out source
         uses: actions/checkout@v4
-
-      - name: Validate authoring persistence
-        run: |
-          python3 tests/studio-api.py
-          python3 tests/studio-restart.py
-          node tests/studio-storage.mjs
-          node tests/studio-model.mjs
 
       # Plain HTML: preserve relative URLs and the assets directory at the
       # artifact root. Pages serves this root under /math_platform/.

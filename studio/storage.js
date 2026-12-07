@@ -88,8 +88,9 @@ export class Storage {
           this.revision = body.revision;
           this.path = body.path;
           this.saved = generation;
-          if (!this.dirty)
+          if (!this.dirty && !this.composing)
             this.emit("保存済み", new Date().toLocaleTimeString());
+          else if (this.composing) this.emit("未保存", "日本語入力の確定を待っています");
         }
       } catch (error) {
         this.conflict = error.status === 409;

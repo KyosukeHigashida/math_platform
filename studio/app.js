@@ -123,6 +123,7 @@ function setup(entry, id) {
   content.addEventListener("compositionstart", () => {
     composing = true;
     storage.composing = true;
+    storage.emit("未保存", "日本語入力の確定を待っています");
     clearTimeout(storage.timer);
   });
   content.addEventListener("compositionend", () => {

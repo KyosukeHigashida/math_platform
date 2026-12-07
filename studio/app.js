@@ -258,8 +258,10 @@ function setup(entry, id) {
   content.addEventListener("paste", (event) => {
     if (!content.isContentEditable || composing) return;
     event.preventDefault();
+    const text = event.clipboardData?.getData("text/plain");
+    if (!text) return;
     rememberSelection();
-    const nodes = event.clipboardData.getData("text/plain").split(/\r\n?|\n/)
+    const nodes = text.split(/\r\n?|\n/)
       .flatMap((line, index) => [
         ...(index ? [breakNode(true)] : []),
         ...(line ? [document.createTextNode(line)] : []),

@@ -283,7 +283,10 @@ async function run(engine, launcher, result) {
     await editor.evaluate((node) => {
       const data = new DataTransfer();
       data.setData("text/plain", "貼付けの一行目\n\n貼付けの三行目");
-      node.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+      // Firefox discards the constructor's clipboardData for untrusted events.
+      const event = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
+      Object.defineProperty(event, "clipboardData", { value: data });
+      node.dispatchEvent(event);
     });
     assert.equal(await editor.locator("[data-paragraph]").count(), 2);
     const count = await $("#document [data-block-id]").count();

@@ -23,4 +23,4 @@
 
 - テスト、画面レビュー、公開用ファイル生成の手順は [開発ガイド](docs/development.md) にあります。
 - `main` が更新されるとGitHub Actionsが検証してPagesへ公開します。PRでも検証と静的成果物生成を実行します。 [本番の実行履歴](https://github.com/KyosukeHigashida/math_platform/actions/workflows/deploy.yml?query=branch%3Amain)
-- 数式、図、操作型教材、試作統合を始めるときは [制作ガイド](AGENTS.md) を参照してください。モジュール構成と公開境界は [構成図](docs/architecture.md)、スタジオの実装状況は [現在地](content-packages/authoring-studio/progress.md) にあります。
+- 数式、図、操作型教材、試作統合を始めるときは [制作ガイド](AGENTS.md) を参照してください。モジュール構成と公開境界は [構成と公開境界](docs/architecture.md)、スタジオの実装状況は [現在地](content-packages/authoring-studio/progress.md) にあります。

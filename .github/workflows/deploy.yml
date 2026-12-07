@@ -15,7 +15,7 @@ jobs:
     runs-on: ubuntu-24.04
     container:
       image: mcr.microsoft.com/playwright:v1.58.2-noble@sha256:65cefd09a5e943921ecd3a6e5414c603db2eb161e9eb48f2e2ccc63486dc7dc0
-      options: --init --ipc=host --security-opt seccomp=unconfined
+      options: --init --ipc=host
     env:
       REVIEW_PLATFORM: playwright-1.58.2-noble-amd64
       REVIEW_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -31,6 +31,9 @@ jobs:
           npm ci --prefix tests/studio-review --ignore-scripts
       - name: Capture studio screens and compare approved images
         run: |
+          # Firefox expects the runner-provided home directory to be owned by
+          # the container user. Leave all other runner directories untouched.
+          chown "$(id -u):$(id -g)" /github/home
           python3 studio/server.py --port 3002 --drafts /tmp/studio-review-drafts &
           studio_pid=$!
           trap 'kill "$studio_pid"' EXIT

@@ -23,10 +23,19 @@ export class Storage {
     this.generation++;
     this.emit("未保存");
     clearTimeout(this.timer);
-    if (!this.composing) this.timer = setTimeout(() => this.save(), 800);
+    this.timer = null;
+    if (!this.composing) this.scheduleSave();
+  }
+  scheduleSave() {
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.save(), 800);
   }
   async request(url, options = {}) {
-    const response = await fetch(url, { cache: "no-store", ...options });
+    const response = await fetch(url, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(15000),
+      ...options,
+    });
     const body = await response.json();
     if (!response.ok) {
       const error = new Error(body.error || "通信失敗");
@@ -40,11 +49,7 @@ export class Storage {
     return this.request("/api/drafts");
   }
   async load(name) {
-    if (this.busy) await this.busy;
-    clearTimeout(this.timer);
-    const body = await this.request("/api/drafts/" + encodeURIComponent(name));
-    this.adopt(name, body.revision, body.path);
-    return body.document;
+    return this.request("/api/drafts/" + encodeURIComponent(name));
   }
   adopt(name, revision, path) {
     this.name = name;
@@ -57,6 +62,7 @@ export class Storage {
   }
   async save() {
     clearTimeout(this.timer);
+    this.timer = null;
     if (this.busy) return this.busy;
     if (this.composing) {
       this.emit("未保存", "日本語入力の確定を待っています");
@@ -90,7 +96,8 @@ export class Storage {
           this.saved = generation;
           if (!this.dirty && !this.composing)
             this.emit("保存済み", new Date().toLocaleTimeString());
-          else if (this.composing) this.emit("未保存", "日本語入力の確定を待っています");
+          else if (this.composing)
+            this.emit("未保存", "日本語入力の確定を待っています");
         }
       } catch (error) {
         this.conflict = error.status === 409;
@@ -136,7 +143,7 @@ export class Storage {
       }
     })();
     const ok = await this.busy;
-    if (ok && this.dirty) this.timer = setTimeout(() => this.save(), 800);
+    if (ok && this.dirty) this.scheduleSave();
     return ok;
   }
 

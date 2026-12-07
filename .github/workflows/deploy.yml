@@ -165,9 +165,7 @@ jobs:
           retention-days: 30
       - name: Verify the shared UI under the Pages subpath
         run: |
-          mkdir -p /tmp/demo/math_platform
-          cp -R assets /tmp/demo/math_platform/
-          python3 tests/studio-review/stage-demo.py /tmp/demo/math_platform
+          python3 scripts/build-pages.py /tmp/demo/math_platform
           python3 -m http.server 3016 --bind 127.0.0.1 --directory /tmp/demo &
           demo_pid=$!
           trap 'kill "$demo_pid"' EXIT
@@ -188,15 +186,7 @@ jobs:
       # artifact root. Pages serves this root under /math_platform/.
       - name: Prepare static site
         run: |
-          mkdir -p _site
-          cp -- *.html .nojekyll _site/
-          cp -R assets _site/assets
-          test -s _site/index.html
-          test -s _site/sets.html
-          test -s _site/fibers.html
-          test -s _site/assets/vendor/mathjax-3.2.2/tex-svg.js
-          test -s _site/assets/vendor/mathjax-3.2.2/LICENSE
-          python3 tests/studio-review/stage-demo.py _site
+          python3 scripts/build-pages.py _site
 
       - name: Add review evidence to Pages
         uses: actions/download-artifact@v4

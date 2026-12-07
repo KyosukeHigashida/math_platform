@@ -32,6 +32,6 @@ python3 scripts/build-pages.py _site
 python3 -m http.server 3000 --bind 127.0.0.1 --directory _site
 ```
 
-生成先は新規か空のディレクトリを指定する。再生成では別の出力先も使用できる。CIと同じ教材・アセット・静的デモをコピーする。CI生成済みのレビュー成果物を同梱する場合は `--review-results /path/to/studio-review` を指定する。公開URLのサブパスは相対リンクで解決する。 [含まれるファイルと公開境界](architecture.md#公開境界とgit管理)
+生成先は新規か空のディレクトリを指定する。ルートに新しい公開教材を追加したら `scripts/build-pages.py` の `PUBLIC_PAGES` に追加する。再生成では別の出力先も使用できる。CIと同じ教材・アセット・静的デモをコピーする。CI生成済みのレビュー成果物を同梱する場合は `--review-results /path/to/studio-review` を指定する。公開URLのサブパスは相対リンクで解決する。 [含まれるファイルと公開境界](architecture.md#公開境界とgit管理)
 
 GitHub側の配信元は **Settings → Pages → Build and deployment → Source → GitHub Actions**。ワークフローはPRでビルドまで実行し、`main` のpushと `main` の手動実行で公開する。手動実行は **Actions → Deploy site to GitHub Pages → Run workflow**。通常公開では `visual_probe` に `none` を選ぶ。 `deploy` ジョブは匿名で配信ファイルと対象SHAも確認する。必須チェックの設定や承認の運用は [独立レビュー](../content-packages/authoring-studio/independent-review/README.md#ciゲートと回帰テストの自己検証) を参照する。

@@ -1,4 +1,5 @@
 name: Deploy site to GitHub Pages
+run-name: ${{ inputs.visual_probe && inputs.visual_probe != 'none' && format('Visual regression probe - {0}', inputs.visual_probe) || 'Deploy site to GitHub Pages' }}
 
 on:
   push:

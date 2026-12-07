@@ -148,10 +148,24 @@ async function runCase(browser, engine, profile, [width, height]) {
       `Seed failed (use an empty test drafts directory): ${seeded.status()}`,
     );
     await page.clock.setFixedTime(new Date(fixedTime));
+    for (const [file, title] of [
+      ["review-note-a.json", "本文の改行と数式の確認用原稿"],
+      ["review-note-b.json", "配置の確認用・文章と図を横に並べたときの幅を確認するための長い教材タイトル"],
+    ]) {
+      const duplicate = structuredClone(fixture);
+      duplicate.blocks[0].content = [{ type: "text", text: title }];
+      assert((await context.request.put(`${base}/api/drafts/${engine}-${profile}-${file}`,
+        { data: { revision: null, document: duplicate } })).ok());
+    }
     await page.goto(`${base}/studio/`);
-    await page.locator("#manuscripts-toggle").click();
-    await page.locator("#drafts").selectOption(draftName);
-    await page.locator("#open-draft").click();
+    await page.locator("#start-writing").waitFor();
+    assert.equal(await page.locator("#document").isVisible(), false);
+    const initial = `screenshots/${engine}-${profile}-start.png`;
+    await page.screenshot({ path: path.join(out, initial), animations: "disabled", caret: "hide" });
+    result.screenshots.push(initial);
+    await page.locator("#choose-draft").click();
+    await page.locator(`[data-draft="${draftName}"]`).click();
+    result.operations.push("開始画面から原稿一覧を開き、題名とファイル名の行を一度押して開く");
     await page
       .locator('[data-block-id="school"] [data-category=teachers]')
       .waitFor();
@@ -166,6 +180,8 @@ async function runCase(browser, engine, profile, [width, height]) {
       "First heading begins in the initial viewport",
     );
     await page.locator("#manuscripts-toggle").click();
+    await page.locator(`[data-draft="${draftName}"][aria-current=true]`).waitFor();
+    await page.locator(`[data-draft="${engine}-${profile}-review-note-b.json"]`).waitFor();
     await shot("manuscripts", "#manuscripts");
     await page.locator('[data-close-panel="manuscripts"]').click();
     const blocks = result.measurements[0].blocks;
@@ -272,14 +288,18 @@ async function runCase(browser, engine, profile, [width, height]) {
     const settings = page.locator("#inspector-properties textarea");
     assert.ok(await settings.isVisible());
     await settings.fill("架空の教材に添える図のラフ");
-    if (width < 1370) {
+    if (width < 1200) {
       await page.keyboard.press("Escape");
       assert.equal(await page.locator("#studio-drawer").isVisible(), false);
       assert.equal(
         await page.evaluate(() => document.activeElement.id),
         "inspector-toggle",
       );
-    } else await page.locator('[data-close-panel="inspector"]').click();
+    } else {
+      assert.equal(await page.locator("#studio-drawer").isVisible(), false);
+      assert.equal(await page.locator("#document").isVisible(), true);
+      await page.locator('[data-close-panel="inspector"]').click();
+    }
     result.operations.push("本文先頭から選択ブロックの設定を編集し、閉じる");
 
     await page.locator('[data-block-id="definition"] .inline-math').click();

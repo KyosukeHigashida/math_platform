@@ -1,6 +1,6 @@
 // The same panel nodes are hosted in side rails or in an accessible modal drawer.
-export function setupPanels() {
-  const wide = matchMedia("(min-width: 1370px)");
+export function setupPanels(onOpen) {
+  const wide = matchMedia("(min-width: 1200px)");
   const drawer = document.querySelector("#studio-drawer");
   const panels = new Map(
     ["manuscripts", "inspector"].map((id) => [
@@ -41,6 +41,7 @@ export function setupPanels() {
       drawer.showModal();
     }
     panel.element.querySelector("button").focus({ preventScroll: true });
+    onOpen?.(id);
   }
   for (const [id, panel] of panels) {
     panel.toggle.onclick = () => (panel.element.hidden ? open(id) : close(id));
@@ -60,5 +61,5 @@ export function setupPanels() {
       stack.offsetHeight + "px",
     );
   }).observe(stack);
-  return { open, close };
+  return { open, close, usesDrawer: () => !wide.matches };
 }

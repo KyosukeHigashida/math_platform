@@ -67,7 +67,7 @@ async function run(engine, launcher, result) {
     const existing = async (id) => {
       await panel();
       await $(`[data-open-lesson=${id}]`).click();
-      await page.waitForFunction((id) => document.querySelector("#draft-title").textContent === `lesson-${id}.json` &&
+      await page.waitForFunction((id) => document.querySelector("#draft-title").title.endsWith(`lesson-${id}.json`) &&
         !document.body.inert, id);
       await $("#mode").getByText("編集に戻る").waitFor();
     };
@@ -128,6 +128,7 @@ async function run(engine, launcher, result) {
         const last = Array.from(document.querySelectorAll(".school-example")).at(-1);
         return last?.closest("[data-block-id]").style.gridColumn.startsWith("4");
       });
+      await shot(`${label}-layout`);
       await $("#undo").click();
       await page.waitForFunction(() => {
         const last = Array.from(document.querySelectorAll(".school-example")).at(-1);
@@ -165,7 +166,7 @@ async function run(engine, launcher, result) {
     }
     async function exportDraft(label, name, expected) {
       await panel();
-      await page.locator("#manuscripts summary").getByText("保存・復旧").click();
+      await $("#publication summary").click();
       const downloading = page.waitForEvent("download");
       await $("#publish").click();
       const downloaded = await downloading;
@@ -221,7 +222,7 @@ async function run(engine, launcher, result) {
     assert((await disk("lesson-sets.json")).blocks.some((b) =>
       b.content?.some((n) => n.text.includes("集合教材にも追記できます。"))));
     await panel();
-    await page.locator("#manuscripts summary").getByText("保存・復旧").click();
+    await $("#publication summary").click();
     const setDownload = page.waitForEvent("download");
     await $("#publish").click();
     const setExport = await setDownload;
@@ -246,14 +247,16 @@ async function run(engine, launcher, result) {
     result.steps.push("二つの既存教材の切替、ファイバー原稿を再起動後に復元");
 
     await panel();
-    page.once("dialog", (dialog) => dialog.accept("writing-test"));
     await $("#new").click();
+    await $("#new-name").fill("数学の執筆試験");
+    await $("#new-filename").fill("writing-test");
+    await $("#new-form button[type=submit]").click();
     await saved();
     await writeRound("new", body().nth(1));
     const newDraft = await disk("writing-test.json");
     await existing("sets");
     await panel();
-    await $("#draft-list").getByRole("button", { name: "writing-test.json", exact: true }).click();
+    await $('[data-draft="writing-test.json"]').click();
     await saved();
     const newPort = server.port;
     await server.stop();
@@ -263,8 +266,10 @@ async function run(engine, launcher, result) {
     assert.deepEqual(await disk("writing-test.json"), newDraft);
     await exportDraft("new", "lesson.html", /data-published-figure/);
     await panel();
-    page.once("dialog", (dialog) => dialog.accept("writing-boundaries"));
     await $("#new").click();
+    await $("#new-name").fill("空段落と編集の試験");
+    await $("#new-filename").fill("writing-boundaries");
+    await $("#new-form button[type=submit]").click();
     await saved();
     const editor = body().nth(1);
     await editor.focus();
@@ -290,7 +295,9 @@ async function run(engine, launcher, result) {
     });
     assert.equal(await editor.locator("[data-paragraph]").count(), 2);
     const count = await $("#document [data-block-id]").count();
+    await $("#inspector-toggle").click();
     await $("#split-block").click();
+    await $('[data-close-panel="inspector"]').click();
     assert.equal(await $("#document [data-block-id]").count(), count + 1);
     await $("#undo").click();
     assert.equal(await $("#document [data-block-id]").count(), count);
@@ -303,10 +310,11 @@ async function run(engine, launcher, result) {
     } });
     assert.equal(limit.status(), 200);
     await panel();
+    await $("#draft-tools summary").click();
     await $("#refresh").click();
-    await $("#draft-list").getByRole("button", { name: "limit.json", exact: true }).click();
+    await $('[data-draft="limit.json"]').click();
     await page.waitForFunction(() => !document.body.inert &&
-      document.querySelector("#draft-title").textContent === "limit.json");
+      document.querySelector("#draft-title").title.endsWith("limit.json"));
     await $("#add").click();
     await $("#notice").getByText(/500個/).waitFor();
     assert.equal(await $("#insert-dialog").isVisible(), false);

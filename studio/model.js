@@ -1,3 +1,14 @@
+export function draftTitle(doc) {
+  for (const block of doc.blocks ?? []) {
+    if (block?.type !== "heading") continue;
+    const text = Array.isArray(block.content) ? block.content
+      .filter((node) => ["text", "strong"].includes(node?.type))
+      .map((node) => node.text).join("") : block.text;
+    if (typeof text === "string" && text.trim()) return text.trim().replace(/\s+/g, " ").slice(0, 160);
+  }
+  return "";
+}
+
 export const MAX_BLOCKS = 500;
 export const MAX_INLINE = 10000;
 export const clone = (value) => structuredClone(value);

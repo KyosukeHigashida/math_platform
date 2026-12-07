@@ -17,6 +17,15 @@ class API(unittest.TestCase):
   doc['blocks'][0]['content'][0]['text']='追記';self.assertEqual(self.req('/api/drafts/a.json',{'revision':None,'document':doc})[0],409)
   self.assertEqual(self.req('/api/drafts/a.json',{'revision':rev,'document':doc})[0],200)
   self.assertEqual(self.req('/api/drafts/a.json/backup')[1]['document']['blocks'][0]['content'][0]['text'],'日本語')
+  code, listing = self.req('/api/drafts')
+  self.assertEqual(code, 200)
+  self.assertEqual(listing['files'], ['a.json'])
+  self.assertEqual(listing['entries'], [{'name': 'a.json'}])
+  title = {'id': 'h', 'type': 'heading', 'content': [{'type': 'text', 'text': '題名 '}, {'type': 'strong', 'text': 'テスト'}]}
+  self.assertEqual(self.req('/api/drafts/a.json', {'revision': self.req('/api/drafts/a.json')[1]['revision'],
+                                                   'document': {'version': 2, 'blocks': [title, *doc['blocks']]}})[0], 200)
+  self.assertEqual(self.req('/api/drafts')[1]['entries'], [{'name': 'a.json', 'title': '題名 テスト'}])
+
   (self.root/'a.json').write_text('broken');self.assertEqual(self.req('/api/drafts/a.json')[0],422);self.assertEqual(self.req('/api/drafts/a.json/backup')[0],200)
  def test_write_failure_keeps_original(self):
   doc={'version':2,'blocks':[]};_,first=self.req('/api/drafts/a.json',{'revision':None,'document':doc})

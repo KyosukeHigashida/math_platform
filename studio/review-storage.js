@@ -1,4 +1,5 @@
 // Used only by the static review build. Changes live in this tab's memory.
+import { draftTitle } from "./model.js";
 import { Storage } from "./storage.js";
 
 export const sampleName = "review-sample.json";
@@ -21,7 +22,11 @@ export class ReviewStorage extends Storage {
 
   async request(url, options = {}) {
     await this.#seed;
-    if (url === "/api/drafts") return { files: [...this.#files.keys()], directory: "レビュー用メモリ" };
+    if (url === "/api/drafts") return {
+      files: [...this.#files.keys()],
+      entries: [...this.#files].map(([name, { document }]) => ({ name, title: draftTitle(document) })),
+      directory: "レビュー用メモリ",
+    };
     const [, encoded, backup] = url.match(/^\/api\/drafts\/([^/]+)(\/backup)?$/) || [];
     if (!encoded) throw new Error("操作を利用できません");
     const name = decodeURIComponent(encoded);

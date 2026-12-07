@@ -19,7 +19,7 @@
           aria-controls="manuscripts"
           aria-expanded="false"
         >
-          原稿
+          原稿一覧
         </button>
         <div class="draft-identity">
           <span class="studio-name"
@@ -27,7 +27,7 @@
               · レビュー用</span
             ></span
           >
-          <strong id="draft-title">無題の原稿</strong>
+          <strong id="draft-title">原稿未選択</strong>
         </div>
         <div class="header-actions">
           <span id="status" role="status">保存先未選択</span>
@@ -39,7 +39,7 @@
           >
             保存
           </button>
-          <button id="mode" type="button">閲覧</button>
+          <button id="mode" type="button">閲覧に切替</button>
           <button
             id="inspector-toggle"
             type="button"
@@ -52,13 +52,11 @@
       </header>
       <nav id="tools" aria-label="編集操作">
         <div class="tool-group" role="group" aria-label="ブロックを挿入">
-          <button id="add-before" type="button">＋ 前に挿入</button>
           <button id="add" type="button">＋ 挿入</button>
         </div>
         <div class="tool-group" role="group" aria-label="本文の組版">
           <button id="insert-math" type="button">文中数式</button>
           <button id="strong" type="button">太字</button>
-          <button id="split-block" type="button">ブロックを分割</button>
         </div>
         <div class="tool-group" role="group" aria-label="編集履歴">
           <button id="undo" type="button">取り消す</button>
@@ -91,46 +89,29 @@
               >撮影結果を読む</a
             >
           </p>
-          <label
-            >保存済み原稿
-            <select id="drafts"></select
-          ></label>
-          <div class="panel-actions">
-            <button id="open-draft" type="button" class="primary-button">
-              原稿を開く
-            </button>
-            <button id="new" type="button">新規原稿</button>
-            <button id="refresh" type="button">一覧更新</button>
-          </div>
-          <div id="draft-list" aria-label="保存済み原稿"></div>
+          <button id="new" type="button" class="primary-button">＋ 新規原稿</button>
           <p id="panel-notice" role="alert"></p>
-          <p id="save-path" class="panel-note">保存先未選択</p>
-          <p id="directory" class="panel-note"></p>
-          <details>
-            <summary>保存・復旧</summary>
+          <div id="draft-list" aria-label="原稿の一覧" aria-busy="true"></div>
+          <details id="draft-tools">
+            <summary>ファイル操作・復旧</summary>
+            <p id="save-path" class="panel-note">保存先未選択</p>
+            <p id="directory" class="panel-note"></p>
             <div class="panel-actions">
+              <button id="refresh" type="button">一覧を更新</button>
               <button id="save-as" type="button">別名保存</button>
-              <button id="restore-backup" type="button">
-                直前のバックアップを開く
-              </button>
+              <button id="restore-backup" type="button">直前のバックアップを開く</button>
             </div>
+            <p id="recovery-target" class="panel-note" hidden></p>
             <div class="panel-actions local-save-help">
               <button id="open" type="button">原稿JSONを取り込む</button>
               <button id="export" type="button">JSONを書き出す</button>
-              <button id="publish" type="button">公開用HTMLを書き出す</button>
             </div>
-            <p class="local-save-help">
-              保存先は手元のディスクです。GitHubへの共有にはcommitとpushが必要です。
-            </p>
           </details>
-          <div class="local-save-help">
-            <h3>既存教材を編集</h3>
-            <div class="panel-actions">
-              <button type="button" data-open-lesson="fibers">写像とファイバー</button>
-              <button type="button" data-open-lesson="sets">集合とは何か</button>
-            </div>
-            <p class="panel-note">Enterで本文内の段落、Shift+Enterで行改行。</p>
-          </div>
+          <details class="local-save-help" id="publication">
+            <summary>公開用HTMLを書き出す</summary>
+            <p class="panel-note">ブラウザのダウンロード先に候補を保存します。サイトの assets/ と同じ階層で表示を確認してください。制作予約が残っている場合は書き出せません。</p>
+            <button id="publish" type="button">公開用HTMLをダウンロード</button>
+          </details>
         </aside>
       </div>
       <div class="document-column">
@@ -146,7 +127,11 @@
           <button id="copy-conflict" type="button">編集中の原稿を別名保存</button>
           <button id="reload-disk" type="button">ディスク版を開く</button>
         </div>
-        <div id="start-writing" class="article" hidden><button id="choose-draft" type="button">原稿を開く・新しく作る</button></div>
+        <section id="start-writing" class="article" hidden>
+          <h1>数学制作スタジオ</h1>
+          <p>保存済み原稿や既存教材を開いて、執筆を始められます。</p>
+          <button id="choose-draft" type="button">原稿を開く・新しく作る</button>
+        </section>
         <main class="article" id="document"></main>
       </div>
       <div id="inspector-rail" class="panel-rail">
@@ -157,7 +142,7 @@
           hidden
         >
           <div class="panel-heading">
-            <h2 id="inspector-title">ブロック設定</h2>
+            <h2 id="inspector-title">設定</h2>
             <button
               type="button"
               data-close-panel="inspector"
@@ -171,6 +156,8 @@
           </p>
           <div id="inspector-properties"></div>
           <div class="panel-actions block-actions">
+            <button id="add-before" type="button">この前に挿入</button>
+            <button id="split-block" type="button">カーソル位置で分割</button>
             <button id="move-up" type="button">上へ</button>
             <button id="move-down" type="button">下へ</button>
             <button id="delete" type="button" class="danger-button">
@@ -181,6 +168,17 @@
       </div>
     </div>
     <dialog id="studio-drawer" class="studio-dialog studio-drawer"></dialog>
+    <dialog id="new-dialog" class="studio-dialog" aria-labelledby="new-title">
+      <form id="new-form">
+        <h2 id="new-title">新規原稿</h2>
+        <label>教材タイトル<input id="new-name" maxlength="160" required autocomplete="off" autofocus></label>
+        <label>保存ファイル名 <span class="panel-note">省略可・英数字、ハイフン、アンダースコア</span>
+          <input id="new-filename" maxlength="80" pattern="[A-Za-z0-9][A-Za-z0-9_\-]{0,79}" autocomplete="off" spellcheck="false">
+        </label>
+        <p id="new-error" role="alert"></p>
+        <div class="panel-actions"><button id="new-cancel" type="button">取消</button><button type="submit" class="primary-button">作成して編集</button></div>
+      </form>
+    </dialog>
     <dialog id="insert-dialog" class="studio-dialog" aria-labelledby="insert-title">
       <h2 id="insert-title">ここに挿入</h2>
       <div id="insert-kinds" class="panel-actions">
@@ -207,8 +205,9 @@
       aria-labelledby="formula-title"
     >
       <h2 id="formula-title">数式を編集</h2>
-      <label>LaTeX<textarea id="latex" rows="4"></textarea></label>
-      <div id="formula-preview"></div>
+      <label>LaTeX<textarea id="latex" rows="4" spellcheck="false" aria-describedby="formula-hint"></textarea></label>
+      <p id="formula-hint" class="panel-note">数式の中身を入力してください。プレビューで表示を確認できます。</p>
+      <div class="formula-result"><p class="panel-note">プレビュー</p><div id="formula-preview" aria-live="polite"></div></div>
       <p id="formula-error" role="alert"></p>
       <div class="panel-actions">
         <button id="formula-check" type="button">プレビュー</button>

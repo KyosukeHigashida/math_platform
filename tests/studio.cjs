@@ -16,10 +16,12 @@ const base = process.env.TEST_URL || "http://127.0.0.1:3002/";
     await page.goto(base + "studio/");
     await page.waitForSelector('[contenteditable="true"]');
     page.once("dialog", (d) => d.accept(name));
+    await page.locator("#manuscripts-toggle").click();
     await page.locator("#new").click();
     await page.waitForFunction(() =>
       document.querySelector("#status").textContent.startsWith("保存済み"),
     );
+    await page.locator("#manuscripts").waitFor({ state: "hidden" });
     const text = page.locator('.content[contenteditable="true"]').nth(1);
     await text.fill("集合について考える。");
     await page.keyboard.press("Control+s");
@@ -134,6 +136,7 @@ const base = process.env.TEST_URL || "http://127.0.0.1:3002/";
         json: { error: "原稿が破損しています" },
       });
     });
+    await page.locator("#manuscripts-toggle").click();
     await page.locator("#refresh").click();
     await page.locator("#drafts").selectOption(broken);
     await page.locator("#open-draft").click();
@@ -145,7 +148,9 @@ const base = process.env.TEST_URL || "http://127.0.0.1:3002/";
     assert(
       (await page.locator("#save-path").innerText()).endsWith(name + ".json"),
     );
+    assert.match(await page.locator("#panel-notice").innerText(), /原稿が破損/);
     assert.equal(await page.locator(".school-example").count(), 1);
+    await page.locator('[data-close-panel="manuscripts"]').click();
     // External writer causes a conflict, preserving the editor's text.
     disk = await (
       await page.request.get(base + "api/drafts/" + name + ".json")

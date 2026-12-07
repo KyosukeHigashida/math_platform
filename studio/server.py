@@ -26,7 +26,7 @@ def validate(doc):
         ids.add(block['id'])
         if block.get('type') not in ('heading', 'paragraph', 'formula', 'image', 'interactive', 'reservation'):
             raise ValueError('ブロック種別が不正です')
-        for key in ('text', 'src', 'alt', 'ref', 'instructions', 'state', 'layout'):
+        for key in ('text', 'src', 'alt', 'ref', 'instructions', 'state', 'layout', 'rowId'):
             if key in block and not isinstance(block[key], str):
                 raise ValueError('文字列フィールドが不正です')
         for key in ('height', 'width', 'space'):

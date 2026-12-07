@@ -45,3 +45,5 @@
 直近の優先順位・受入条件はレビュー文書を優先し、長期構想はspec.mdに維持する。保存の成功表示とディスクの一致を検証し、Firefox/Linux・実機IMEの未検証を自動テスト成功と混同しない。
 
 画面レビューの設計、撮影条件、結果の取得、基準画像の承認方法は [制作スタジオの独立レビュー](content-packages/authoring-studio/independent-review/README.md) を参照する。公開する試用画面とレポートには架空の固定教材だけを使い、著者が承認するまで候補画像を基準として扱わない。
+
+制作スタジオの画面作業では [UI品質改善指示](content-packages/authoring-studio/ui-quality-review.md) を直近の優先順位として扱う。同じ教材を変更前後で撮影・目視比較し、著者が承認するまで基準候補として扱う。

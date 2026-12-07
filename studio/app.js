@@ -1,8 +1,17 @@
-import { block, newDocument, migrate, clone, inlineFromDOM } from "./model.js";
+import {
+  block,
+  newDocument,
+  migrate,
+  clone,
+  inlineFromDOM,
+  layoutSpan,
+} from "./model.js";
 import { Storage } from "./storage.js";
 import { Renderer, el } from "./render.js";
 import { examples } from "./registry.js";
+import { setupPanels } from "./panels.js";
 const $ = (s) => document.querySelector(s);
+const panels = setupPanels();
 const review = document.body.hasAttribute("data-studio-review")
   ? await import("./review-storage.js")
   : null;
@@ -23,10 +32,17 @@ let doc = newDocument(),
 const storage = new StorageBackend(
   () => doc,
   (state, detail, path) => {
-    $("#status").textContent = [state, detail].filter(Boolean).join(" — ");
-    $("#status").dataset.state = state;
+    const saveStatus = $("#status");
+    saveStatus.textContent = state;
+    saveStatus.title = [state, detail].filter(Boolean).join(" — ");
     $("#save-path").textContent = "保存先: " + path;
+    const title = $("#draft-title");
+    title.textContent = storage.name || "無題の原稿";
+    title.title = title.textContent;
+    $("#status").dataset.state = state;
     $("#conflict").hidden = state !== "競合";
+    if (state === "保存失敗" || state === "競合") notice(detail);
+    else if (state === "保存済み" && detail) notice("");
   },
 );
 const renderer = new Renderer($("#document"), setup);
@@ -89,7 +105,7 @@ function render() {
     .then(() => renderer.update(doc, viewing))
     .then(() => {
       document.body.classList.toggle("view", viewing);
-      $("#mode").textContent = viewing ? "編集に戻る" : "原稿を閲覧する";
+      $("#mode").textContent = viewing ? "編集に戻る" : "閲覧";
       highlight();
     })
     .catch((e) => notice("表示エラー: " + e.message));
@@ -97,6 +113,7 @@ function render() {
 }
 function notice(message) {
   $("#notice").textContent = message;
+  $("#panel-notice").textContent = $("#manuscripts").hidden ? "" : message;
 }
 function highlight() {
   for (const [id, e] of renderer.nodes)
@@ -249,7 +266,12 @@ function properties() {
   const panel = $("#properties");
   panel.replaceChildren();
   const b = current();
-  if (!b) return;
+  for (const id of ["move-up", "move-down", "delete"])
+    $("#" + id).disabled = !b;
+  if (!b) {
+    $("#selected-label").textContent = "本文のブロックを選択してください";
+    return;
+  }
   $("#selected-label").textContent =
     "選択中: " +
     {
@@ -260,17 +282,24 @@ function properties() {
       interactive: "図",
       reservation: "制作予約",
     }[b.type];
-  function field(label, key, type = "text") {
+  function field(label, key, type = "text", fallback = "") {
     const l = el("label", label),
       input = el(type === "textarea" ? "textarea" : "input");
     if (type !== "textarea") input.type = type;
-    input.value = b[key] ?? "";
+    input.value = b[key] ?? fallback;
     if (type === "number") {
-      input.min = 0;
-      input.max = 1000;
+      input.min = key === "width" ? 1 : 0;
+      input.max = key === "width" ? 100 : 1000;
+      input.onblur = () => {
+        input.value = b[key] ?? fallback;
+      };
     }
     input.addEventListener("input", () => {
-      if (input.composing) return;
+      if (
+        input.composing ||
+        (type === "number" && (input.value === "" || !input.validity.valid))
+      )
+        return;
       const value =
         type === "number"
           ? Math.min(1000, Math.max(0, Number(input.value)))
@@ -297,12 +326,32 @@ function properties() {
     opt.value = value;
     select.append(opt);
   }
-  select.value = b.layout;
-  select.onchange = () => mutate(() => (b.layout = select.value));
+  select.value = b.layout ?? "full";
+  select.onchange = () =>
+    mutate(() => {
+      b.layout = select.value;
+      if (layoutSpan(b) === 6) b.rowId = "";
+    }).then(properties);
   l.append(select);
   panel.append(l);
-  field("図・本文の幅（%）", "width", "number");
-  field("上下の余白（px）", "space", "number");
+  const next = doc.blocks[doc.blocks.indexOf(b) + 1];
+  if (next && layoutSpan(b) + layoutSpan(next) <= 6) {
+    const label = el("label", "次のブロックと同じ行にする");
+    const input = el("input");
+    input.type = "checkbox";
+    input.checked = Boolean(b.rowId && b.rowId === next.rowId);
+    input.onchange = () =>
+      mutate(() => {
+        if (input.checked) {
+          b.rowId ||= b.id;
+          next.rowId = b.rowId;
+        } else next.rowId = "";
+      });
+    label.prepend(input);
+    panel.append(label);
+  }
+  field("図・本文の幅（%）", "width", "number", 100);
+  field("上下の余白（px）", "space", "number", 16);
   if (b.type === "image") {
     field("画像URL", "src");
     field("代替説明", "alt");
@@ -328,7 +377,7 @@ function properties() {
     l.append(s);
     panel.append(l);
     field("制作指示（閲覧には出ません）", "instructions", "textarea");
-    field("想定高さ（px）", "height", "number");
+    field("想定高さ（px）", "height", "number", 240);
     panel.append(el("small", "図ID: " + b.id));
   }
 }
@@ -419,13 +468,13 @@ $("#move-down").onclick = () => move(1);
 function move(delta) {
   const i = doc.blocks.findIndex((b) => b.id === selected),
     j = i + delta;
-  if (j >= 0 && j < doc.blocks.length)
+  if (i >= 0 && j >= 0 && j < doc.blocks.length)
     mutate(
       () => ([doc.blocks[i], doc.blocks[j]] = [doc.blocks[j], doc.blocks[i]]),
-    );
+    ).then(properties);
 }
 $("#delete").onclick = () => {
-  if (current())
+  if (current() && confirm("選択したブロックを削除しますか？"))
     mutate(
       () => (doc.blocks = doc.blocks.filter((b) => b.id !== selected)),
     ).then(properties);
@@ -435,12 +484,11 @@ $("#redo").onclick = () => undo(true);
 $("#mode").onclick = () => {
   if (composing) return;
   viewing = !viewing;
+  if (viewing) {
+    panels.close("manuscripts", false);
+    panels.close("inspector", false);
+  }
   render();
-  notice(
-    viewing && doc.blocks.some((b) => b.type === "reservation")
-      ? "制作予約が残っています。これは公開前の確認画面です。"
-      : "",
-  );
 };
 $("#save").onclick = () => storage.save();
 document.addEventListener("keydown", (e) => {
@@ -532,6 +580,8 @@ async function openDraft(name) {
     await render();
     properties();
     rememberDraft(name);
+    panels.close("manuscripts", false);
+    notice("");
     if (value.version === 1) {
       notice(
         "旧原稿を読み込みました。編集後の保存でversion 2へ移行し、旧版はバックアップに残ります。",
@@ -571,6 +621,7 @@ $("#new").onclick = () =>
     await render();
     properties();
     await refresh();
+    panels.close("manuscripts", false);
   });
 $("#save-as").onclick = () =>
   changeDraft(async () => {

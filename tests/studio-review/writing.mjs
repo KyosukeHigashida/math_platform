@@ -335,6 +335,11 @@ for (const [engine, launcher] of Object.entries({ chromium, firefox })) {
   } catch (error) {
     result.errors.push(error.stack || error.message);
     console.error(error);
+    if (process.env.GITHUB_ACTIONS === "true") {
+      const message = (error.stack || error.message).slice(0, 3500)
+        .replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A");
+      console.log(`::error title=Writing journey ${engine}::${message}`);
+    }
     process.exitCode = 1;
   }
 }

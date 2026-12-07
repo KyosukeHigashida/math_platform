@@ -88,3 +88,12 @@ PR #6はmainへマージ済み。該当コミットのPages実行 #47829773497 �
 
 ### 視覚的回帰テストの運用
 撮影を共用したまま、不変条件A、著者承認基準B、候補比較Cを分離。Bは画像ごとの承認台帳を使用し、Cは前の成功実行と比較する。承認CLIは明示した画面だけをGitHub Actions artifactから取り出してドラフトPRにできる。正式な基準は未登録。テスト用ブラウザのCSS変更と一時PNGで、成功・失敗・候補差分・欠落・環境違い・データ不変を検証する。mainの保護設定は読み取り結果で未保護。必須チェックの有効化はリポジトリ管理者の設定が必要。詳細は independent-review/README.md。
+
+判定の実証（Actionsの独立プローブ、いずれも公開ジョブはスキップ）
+- [変更なしは成功](https://github.com/KyosukeHigashida/math_platform/actions/runs/47853813381)
+- [承認済み画像の色差は失敗](https://github.com/KyosukeHigashida/math_platform/actions/runs/47853271937)
+- [候補画像の色差は報告・成功](https://github.com/KyosukeHigashida/math_platform/actions/runs/47853541615)
+- [実ブラウザで重なり・はみ出しを発生させると失敗](https://github.com/KyosukeHigashida/math_platform/actions/runs/47853540819)
+- [基準PNG欠落は失敗](https://github.com/KyosukeHigashida/math_platform/actions/runs/47853813524)
+
+承認CLIは使い捨てリポジトリで選択したPNGだけをコミットし、存在しない画面を拒否することを確認した。既存教材の組み込み・単独起動・除去テストは最初の応答を再利用し、ローカルサーバーへの入れ子アクセスに依存しない。

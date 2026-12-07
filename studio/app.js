@@ -1,6 +1,7 @@
 import {
   block,
   newDocument,
+  draftTitle,
   migrate,
   clone,
   inlineFromDOM,
@@ -15,7 +16,7 @@ import { lessonSource, publication } from "./lessons.js";
 import { renderInspector } from "./inspector.js";
 import { setupPanels } from "./panels.js";
 const $ = (s) => document.querySelector(s);
-const panels = setupPanels();
+const panels = setupPanels((id) => { if (id === "manuscripts") void refresh(); });
 const review = document.body.hasAttribute("data-studio-review")
   ? await import("./review-storage.js")
   : null;
@@ -35,7 +36,9 @@ let doc = newDocument(),
   resume = null,
   textHistory = null,
   switchingDraft = false,
-  focusAfterSwitch = null;
+  focusAfterSwitch = null,
+  recoveryName = null,
+  listedDrafts = [];
 const storage = new StorageBackend(
   () => doc,
   (state, detail, path) => {
@@ -44,8 +47,9 @@ const storage = new StorageBackend(
     saveStatus.title = [state, detail].filter(Boolean).join(" — ");
     $("#save-path").textContent = "保存先: " + path;
     const title = $("#draft-title");
-    title.textContent = storage.name || "無題の原稿";
-    title.title = title.textContent;
+    title.textContent = storage.name || storage.dirty || doc.lesson
+      ? draftTitle(doc) || storage.name || "無題の原稿" : "原稿未選択";
+    title.title = [title.textContent, storage.name].filter(Boolean).join(" — ");
     $("#status").dataset.state = state;
     $("#conflict").hidden = state !== "競合";
     $("#save-failed").hidden = state !== "保存失敗";
@@ -89,13 +93,34 @@ function render() {
     .then(() => renderer.update(doc, viewing))
     .then(() => {
       document.body.classList.toggle("view", viewing);
-      $("#mode").textContent = viewing ? "編集に戻る" : "閲覧";
-      $("#start-writing").hidden = viewing || !!storage.name || storage.dirty;
+      $("#mode").textContent = viewing ? "編集に戻る" : "閲覧に切替";
+      setControls();
       highlight();
     })
     .catch((e) => notice("表示エラー: " + e.message));
   return renderQueue;
 }
+function setControls() {
+  const empty = !storage.name && !storage.dirty && !doc.lesson;
+  document.body.classList.toggle("start", empty);
+  $("#start-writing").hidden = !empty;
+  $("#document").hidden = empty;
+  const unavailable = empty || viewing || composing || switchingDraft;
+  const text = ["heading", "paragraph"].includes(current()?.type);
+  for (const id of ["add", "insert-math", "strong", "undo", "redo", "mode", "save", "inspector-toggle", "new"]) {
+    $("#" + id).disabled = id === "new" ? composing || switchingDraft :
+      id === "mode" || id === "save" ? empty || composing || switchingDraft :
+      unavailable || (
+        (["insert-math", "strong"].includes(id) && !text) ||
+        (id === "undo" && !history.length) || (id === "redo" && !future.length)
+      );
+  }
+  $("#publish").disabled = empty;
+  $("#export").disabled = empty;
+  $("#add-before").disabled = unavailable || !current();
+  $("#split-block").disabled = unavailable || current()?.type !== "paragraph" || !!current()?.slot;
+}
+
 function notice(message) {
   $("#notice").textContent = message;
   $("#panel-notice").textContent = $("#manuscripts").hidden ? "" : message;
@@ -139,6 +164,7 @@ function sync(id, root, inputType) {
   b.content = content;
   renderer.acknowledge(id, b);
   storage.edited();
+  setControls();
   rememberSelection();
 }
 function replaceSelection(root, nodes, saved = null) {
@@ -216,6 +242,7 @@ function setup(entry, id) {
     after.type = "button";
     after.className = "insert-here";
     after.setAttribute("aria-label", "このブロックの後に挿入");
+    after.title = "このブロックの後に挿入";
     after.onclick = (event) => {
       event.stopPropagation();
       openInsert(doc.blocks.findIndex((item) => item.id === id) + 1);
@@ -228,12 +255,14 @@ function setup(entry, id) {
     rememberSelection();
     composing = true;
     storage.composing = true;
+    setControls();
     storage.emit("未保存", "日本語入力の確定を待っています");
     clearTimeout(storage.timer);
   });
   content.addEventListener("compositionend", () => {
     composing = false;
     storage.composing = false;
+    setControls();
     sync(id, content);
     if (storage.dirty) storage.scheduleSave();
   });
@@ -412,7 +441,7 @@ function properties() {
         }
       }).then(() => {
         properties();
-        if (matchMedia("(max-width: 1369px)").matches) {
+        if (panels.usesDrawer()) {
           panels.close("inspector");
           renderer.nodes.get(text.id)?.section.scrollIntoView({ block: "center" });
         }
@@ -420,6 +449,7 @@ function properties() {
     },
   } : null;
   renderInspector(b, doc.blocks[index + 1], mutate, properties, pair);
+  setControls();
 }
 function unpair(item) {
   if (!item?.pairSide) return;
@@ -436,6 +466,7 @@ function openFormula(intent) {
   $("#formula-title").textContent = intent.display
     ? (intent.target ? "独立数式を編集" : "独立数式を挿入")
     : (intent.target ? "文中数式を編集" : "文中数式を挿入");
+  $("#formula-apply").textContent = intent.target ? "変更を適用" : "数式を挿入";
   $("#latex").value = intent.target?.dataset.inlineMath ?? "";
   $("#formula-error").textContent = "";
   $("#formula-preview").removeAttribute("data-tex");
@@ -554,6 +585,7 @@ $("#strong").onclick = () => {
 $("#split-block").onclick = () => {
   if (composing || viewing || current()?.type !== "paragraph") return;
   const root = renderer.nodes.get(selected).content;
+  if (panels.usesDrawer()) panels.close("inspector", false);
   restoreCaret(selection?.id === selected ? selection : null, selected);
   if (current().slot) {
     notice("既存の本文枠は保持されます。新しい組版は「＋ 挿入」から追加できます。");
@@ -564,7 +596,10 @@ const insertIndex = (after) => {
   return index < 0 ? doc.blocks.length : index + Number(after);
 };
 $("#add").onclick = () => openInsert(insertIndex(true));
-$("#add-before").onclick = () => openInsert(insertIndex(false));
+$("#add-before").onclick = () => {
+  if (panels.usesDrawer()) panels.close("inspector", false);
+  openInsert(insertIndex(false));
+};
 $("#move-up").onclick = () => move(-1);
 $("#move-down").onclick = () => move(1);
 function move(delta) {
@@ -625,33 +660,79 @@ document.addEventListener("keydown", (event) => {
     if (!viewing) undo(event.shiftKey);
   }
 });
+const lessonNames = { fibers: "写像とファイバー", sets: "集合とは何か" };
+let listing = 0;
+function showDraftList() {
+  const list = $("#draft-list");
+  const groups = { saved: [], lesson: [] };
+  for (const entry of listedDrafts) {
+    const lesson = entry.lesson || Object.keys(lessonNames).find((id) => entry.name === `lesson-${id}.json`);
+    groups[lesson ? "lesson" : "saved"].push({ ...entry, lesson });
+  }
+  if (!review) {
+    for (const [lesson, title] of Object.entries(lessonNames)) {
+      if (!groups.lesson.some((item) => item.lesson === lesson))
+        groups.lesson.push({ lesson, title });
+    }
+  }
+  const fragment = document.createDocumentFragment();
+  for (const [key, title] of [["saved", "保存済み原稿"], ["lesson", "既存教材"]]) {
+    if (key === "lesson" && !groups.lesson.length) continue;
+    const section = el("section");
+    section.append(el("h3", title));
+    const items = el("ul");
+    if (!groups[key].length) section.append(el("p", "保存済み原稿はありません。"));
+    for (const entry of groups[key]) {
+      const item = el("li");
+      const button = el("button");
+      button.type = "button";
+      const fallback = entry.lesson ? lessonNames[entry.lesson] : entry.name;
+      button.append(el("span", entry.title || fallback));
+      if (entry.name && entry.name !== (entry.title || fallback))
+        button.append(el("small", entry.name));
+      if (entry.name && entry.name === storage.name) {
+        button.setAttribute("aria-current", "true");
+        button.append(el("small", "現在の原稿"));
+      }
+      if (entry.name) button.dataset.draft = entry.name;
+      if (entry.lesson) button.dataset.openLesson = entry.lesson;
+      button.onclick = () => changeDraft(() => entry.name ? openDraft(entry.name) : openLesson(entry.lesson));
+      item.append(button);
+      items.append(item);
+    }
+    section.append(items);
+    fragment.append(section);
+  }
+  const focused = list.contains(document.activeElement) ? document.activeElement : null;
+  const identity = focused?.dataset.draft ?? focused?.dataset.openLesson;
+  list.replaceChildren(fragment);
+  if (identity) [...list.querySelectorAll("button")]
+    .find((button) => (button.dataset.draft ?? button.dataset.openLesson) === identity)
+    ?.focus({ preventScroll: true });
+}
+function updateRecovery(name = null) {
+  recoveryName = name;
+  $("#recovery-target").hidden = !name;
+  $("#recovery-target").textContent = name ? `復旧対象: ${name}` : "";
+  $("#restore-backup").disabled = !(name || storage.name);
+}
 async function refresh() {
+  const sequence = ++listing;
+  const list = $("#draft-list");
+  list.setAttribute("aria-busy", "true");
   try {
     const data = await storage.list();
-    const list = $("#drafts");
-    const previous = list.value;
-    list.replaceChildren();
-    const buttons = $("#draft-list");
-    buttons.replaceChildren();
-    for (const name of data.files) {
-      const opt = el("option", name);
-      opt.value = name;
-      list.append(opt);
-      const button = el("button", name);
-      button.type = "button";
-      button.onclick = () => changeDraft(() => openDraft(name));
-      buttons.append(button);
-    }
-    list.value = data.files.includes(storage.name)
-      ? storage.name
-      : data.files.includes(previous)
-        ? previous
-        : data.files[0] || "";
+    if (sequence !== listing) return;
+    listedDrafts = data.entries ?? data.files.map((name) => ({ name }));
+    showDraftList();
     $("#directory").textContent = data.directory;
   } catch {
-    notice(
-      "保存APIに接続できません。python3 studio/server.py で起動してください。",
-    );
+    if (sequence === listing) {
+      if (!list.childElementCount) list.append(el("p", "原稿一覧を読み込めませんでした。"));
+      notice("保存先に接続できません。サーバーを確認して一覧を更新してください。");
+    }
+  } finally {
+    if (sequence === listing) list.setAttribute("aria-busy", "false");
   }
 }
 async function mayLeave() {
@@ -675,6 +756,7 @@ function resetEditing() {
 async function changeDraft(action) {
   if (switchingDraft || composing) return;
   switchingDraft = true;
+  setControls();
   document.body.inert = true;
   const pending = storage.timer !== null;
   clearTimeout(storage.timer);
@@ -688,6 +770,7 @@ async function changeDraft(action) {
   } finally {
     document.body.inert = false;
     switchingDraft = false;
+    setControls();
     if (focusAfterSwitch) {
       restoreCaret(null, focusAfterSwitch);
       focusAfterSwitch = null;
@@ -716,6 +799,8 @@ async function adoptDraft(name, file, source = null) {
   if (template) template.validate(next);
   doc = next;
   storage.adopt(name, file.revision, file.path);
+  updateRecovery();
+  showDraftList();
   resetEditing();
   selected = doc.blocks[0]?.id;
   viewing = !!doc.lesson;
@@ -734,58 +819,68 @@ async function openDraft(name, discard = false) {
     await adoptDraft(name, await storage.load(name));
   } catch (error) {
     notice(error.message);
-    if (error.status === 422) $("#drafts").value = name;
+    if (error.status === 422) {
+      updateRecovery(name);
+      $("#draft-tools").open = true;
+    }
   }
 }
-for (const button of document.querySelectorAll("[data-open-lesson]")) {
-  button.onclick = () => changeDraft(async () => {
-    if (!(await mayLeave())) return;
-    const id = button.dataset.openLesson;
-    const name = `lesson-${id}.json`;
-    const source = await lessonSource(id);
-    let file;
-    try {
-      file = await storage.load(name);
-    } catch (error) {
-      if (error.status !== 404) throw error;
-    }
-    if (file) {
-      if (file.document.lesson !== id) throw Error("この名前は別の原稿で使われています。");
-      await adoptDraft(name, file, source);
-      return;
-    }
-    const old = doc;
-    doc = source.draft();
-    if (!await storage.saveAs(name)) {
-      doc = old;
-      throw Error("教材の原稿を保存できませんでした。");
-    }
-    await adoptDraft(name, { document: doc, revision: storage.revision, path: storage.path }, source);
-    await refresh();
-  });
+async function openLesson(id) {
+  if (!(await mayLeave())) return;
+  const name = `lesson-${id}.json`;
+  const source = await lessonSource(id);
+  let file;
+  try {
+    file = await storage.load(name);
+  } catch (error) {
+    if (error.status !== 404) throw error;
+  }
+  if (file) {
+    if (file.document.lesson !== id) throw Error("この名前は別の原稿で使われています。");
+    await adoptDraft(name, file, source);
+    return;
+  }
+  const old = doc;
+  doc = source.draft();
+  if (!await storage.saveAs(name)) {
+    doc = old;
+    throw Error("教材の原稿を保存できませんでした。");
+  }
+  await adoptDraft(name, { document: doc, revision: storage.revision, path: storage.path }, source);
+  await refresh();
 }
-$("#open-draft").onclick = () =>
-  changeDraft(() => openDraft($("#drafts").value));
 $("#refresh").onclick = refresh;
-$("#new").onclick = () =>
-  changeDraft(async () => {
+$("#new").onclick = () => {
+  $("#new-form").reset();
+  $("#new-error").textContent = "";
+  $("#new-dialog").showModal();
+};
+$("#new-cancel").onclick = () => $("#new-dialog").close();
+$("#new-form").onsubmit = async (event) => {
+  event.preventDefault();
+  const title = $("#new-name").value.trim();
+  if (!title) return;
+  const name = $("#new-filename").value ||
+    (/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/.test(title) ? title : `draft-${Date.now()}`);
+  $("#new-dialog").close();
+  let retry = false;
+  await changeDraft(async () => {
     if (!(await mayLeave())) return;
-    const name = prompt("原稿名（英数字・ハイフン。例: sets-note）");
-    if (!name) return;
-    if (storage.busy) await storage.busy;
-    clearTimeout(storage.timer);
     const next = newDocument();
+    next.blocks[0].content = [{ type: "text", text: title }];
     const old = doc;
+    const previousState = $("#status").dataset.state ?? "保存先未選択";
     doc = next;
-    const ok = await storage.saveAs(
-      name.endsWith(".json") ? name : name + ".json",
-    );
-    if (!ok) {
+    if (!await storage.saveAs(name + ".json")) {
       doc = old;
-      notice("新規作成に失敗しました。原稿名を確認してください。");
+      $("#new-error").textContent = `作成できませんでした。 ${$("#status").title}`;
+      storage.emit(previousState);
+      notice("");
+      retry = true;
       return;
     }
     rememberDraft(storage.name);
+    updateRecovery();
     resetEditing();
     selected = doc.blocks[1].id;
     focusAfterSwitch = selected;
@@ -796,12 +891,16 @@ $("#new").onclick = () =>
     await refresh();
     panels.close("manuscripts", false);
   });
+  if (retry) $("#new-dialog").showModal();
+};
 $("#save-as").onclick = () =>
   changeDraft(async () => {
     const name = prompt("別名で保存（英数字・ハイフン）");
     if (name) {
-      if (await storage.saveAs(name.endsWith(".json") ? name : name + ".json"))
+      if (await storage.saveAs(name.endsWith(".json") ? name : name + ".json")) {
         rememberDraft(storage.name);
+        updateRecovery();
+      }
       refresh();
     }
   });
@@ -814,7 +913,7 @@ for (const id of ["copy-conflict", "copy-unsaved"])
 $("#choose-draft").onclick = () => panels.open("manuscripts");
 $("#restore-backup").onclick = () =>
   changeDraft(async () => {
-    const name = $("#drafts").value || storage.name;
+    const name = recoveryName || storage.name;
     if (!name || !(await mayLeave())) return;
     try {
       if (storage.busy) await storage.busy;
@@ -831,6 +930,8 @@ $("#restore-backup").onclick = () =>
       storage.revision = null;
       storage.conflict = false;
       storage.path = "バックアップを復旧中（別名保存してください）";
+      updateRecovery();
+      showDraftList();
       storage.edited();
       await render();
       properties();
@@ -853,7 +954,7 @@ $("#publish").onclick = () => changeDraft(async () => {
   if (!(await mayLeave())) return;
   const source = await sourceFor(doc);
   download(publication(doc, source), doc.lesson ? `${doc.lesson}.html` : "lesson.html", "text/html;charset=utf-8");
-  notice("公開用HTMLを書き出しました。サイトの assets/ を参照します。");
+  notice("公開候補のHTMLをダウンロードしました。サイトの assets/ と同じ階層で開いて確認してください。");
 });
 $("#open").onclick = () => {
   $("#file").click();
@@ -897,7 +998,6 @@ await render();
 properties();
 await refresh();
 const last = review ? review.sampleName : localStorage.getItem("studio-last");
-if (last && [...$("#drafts").options].some((o) => o.value === last)) {
-  $("#drafts").value = last;
+if (last && listedDrafts.some(({ name }) => name === last))
   await changeDraft(() => openDraft(last));
-}
+else updateRecovery();

@@ -17,10 +17,11 @@ const base = process.env.TEST_URL || "http://127.0.0.1:3002/";
     page.on("pageerror", (e) => errors.push(e.message));
     const name = "test-" + Date.now();
     await page.goto(base + "studio/");
-    await page.waitForSelector('[contenteditable="true"]');
-    page.once("dialog", (d) => d.accept(name));
+    await page.locator("#start-writing").waitFor();
     await page.locator("#manuscripts-toggle").click();
     await page.locator("#new").click();
+    await page.locator("#new-name").fill(name);
+    await page.locator("#new-form button[type=submit]").click();
     await page.waitForFunction(() =>
       document.querySelector("#status").textContent.startsWith("保存済み"),
     );
@@ -131,9 +132,7 @@ const base = process.env.TEST_URL || "http://127.0.0.1:3002/";
       });
     });
     await page.locator("#manuscripts-toggle").click();
-    await page.locator("#refresh").click();
-    await page.locator("#drafts").selectOption(broken);
-    await page.locator("#open-draft").click();
+    await page.locator(`[data-draft="${broken}"]`).click();
     await page.waitForFunction(
       () =>
         !document.body.inert &&
@@ -143,6 +142,7 @@ const base = process.env.TEST_URL || "http://127.0.0.1:3002/";
       (await page.locator("#save-path").innerText()).endsWith(name + ".json"),
     );
     assert.match(await page.locator("#panel-notice").innerText(), /原稿が破損/);
+    assert.match(await page.locator("#recovery-target").innerText(), /broken/);
     assert.equal(await page.locator(".school-example").count(), 1);
     await page.locator('[data-close-panel="manuscripts"]').click();
     // External writer causes a conflict, preserving the editor's text.

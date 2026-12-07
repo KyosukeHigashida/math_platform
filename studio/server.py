@@ -50,6 +50,38 @@ def validate(doc):
                     raise ValueError('インライン要素が不正です')
     return doc
 
+def draft_entry(path):
+    """Read enough of a small draft to expose only its title and source kind."""
+    entry = {'name': path.name}
+    try:
+        with open(path, 'rb', opener=lambda name, flags: os.open(
+                name, flags | os.O_NOFOLLOW | os.O_NONBLOCK)) as stream:
+            data = stream.read(256 * 1024 + 1)
+        if len(data) > 256 * 1024:
+            return entry
+        doc = json.loads(data)
+        if not isinstance(doc, dict):
+            return entry
+        if doc.get('lesson') in ('fibers', 'sets'):
+            entry['lesson'] = doc['lesson']
+        blocks = doc.get('blocks')
+        if not isinstance(blocks, list):
+            return entry
+        for block in blocks:
+            if not isinstance(block, dict) or block.get('type') != 'heading':
+                continue
+            title = block.get('text', '')
+            if isinstance(block.get('content'), list):
+                title = ''.join(node['text'] for node in block['content']
+                                if isinstance(node, dict) and node.get('type') in ('text', 'strong')
+                                and isinstance(node.get('text'), str))
+            if isinstance(title, str) and title.strip():
+                entry['title'] = ' '.join(title.split())[:160]
+                break
+    except (OSError, ValueError):
+        pass
+    return entry
+
 
 def digest(data):
     return hashlib.sha256(data).hexdigest() if data is not None else None
@@ -113,8 +145,11 @@ class Handler(SimpleHTTPRequestHandler):
         route = unquote(urlsplit(self.path).path)
         try:
             if route == '/api/drafts':
-                names = [p.name for p in self.server.drafts.glob('*.json') if not p.is_symlink()]
-                return self.reply(200, {'files': sorted(names), 'directory': str(self.server.drafts)})
+                paths = sorted(p for p in self.server.drafts.glob('*.json')
+                               if not p.is_symlink() and p.is_file())
+                return self.reply(200, {'files': [p.name for p in paths],
+                                        'entries': [draft_entry(p) for p in paths],
+                                        'directory': str(self.server.drafts)})
             if route.startswith('/api/drafts/'):
                 name = route.removeprefix('/api/drafts/')
                 backup = name.endswith('/backup')

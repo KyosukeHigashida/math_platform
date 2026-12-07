@@ -7,7 +7,7 @@
 | 数学的な文章 | 対象教材とその参照パッケージ、[数式描画](docs/math-rendering.md) |
 | 図・アニメーション | [数式描画](docs/math-rendering.md)のSVG・Canvas・動的更新、対象教材と参照実装 |
 | インタラクティブ | [独立配置・移植・削除](assets/examples/README.md)、[数式描画](docs/math-rendering.md)、対象パッケージ |
-| 制作スタジオ | [執筆実用化の優先指示](content-packages/authoring-studio/writing-readiness.md)、[現行の要件](content-packages/authoring-studio/requirements.md)と[現在地](content-packages/authoring-studio/progress.md)。画面操作の改修では[操作設計](content-packages/authoring-studio/interaction-design.md) |
+| 制作スタジオ | [執筆実用化の優先指示](content-packages/authoring-studio/writing-readiness.md)、[現行の要件](content-packages/authoring-studio/requirements.md)と[現在地](content-packages/authoring-studio/progress.md)。画面操作の改修では[執筆開始前の仕上げ](content-packages/authoring-studio/editor-polish.md)と[操作設計](content-packages/authoring-studio/interaction-design.md) |
 | 保存・公開基盤 | [構成と境界](docs/architecture.md)、[開発・公開手順](docs/development.md)。保存変更ではスタジオの現行要件も参照 |
 | テスト・品質管理 | [テストの入口](docs/development.md#テスト)と、スタジオ画面では[独立レビューとA/B/C](content-packages/authoring-studio/independent-review/README.md) |
 | ChatGPTとの成果物共有 | [共有・統合規約](content-packages/README.md)と対象パッケージ |

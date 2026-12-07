@@ -1,5 +1,6 @@
 import { readFile, writeFile, mkdir, copyFile } from "node:fs/promises";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { evaluateVisual } from "./visual.mjs";
 
 const out = path.resolve(process.env.REVIEW_OUTPUT || "_studio-review");
@@ -97,6 +98,7 @@ if (prior) {
       profile: current.profile,
       firstBlockY: [previousEdit.blocks[0].y, currentEdit.blocks[0].y],
       width: [previousEdit.article.width, currentEdit.article.width],
+      geometryChanged: !isDeepStrictEqual(previous.measurements, current.measurements),
       images: [],
     };
     for (const state of ["edit", "settings"]) {
@@ -134,13 +136,15 @@ await writeFile(
 
 if (process.env.GITHUB_ACTIONS && before.cases.length) {
   const compared = visual.comparisons.filter(({ category }) => category === "C");
-  const changed = compared.filter(({ diff }) => diff).length;
-  const moved = before.cases.filter(
-    ({ firstBlockY, width }) => firstBlockY[0] !== firstBlockY[1] || width[0] !== width[1],
-  ).length;
+  const changed = compared.filter(({ diff }) => diff);
+  const changedGeometry = before.cases.filter(({ geometryChanged }) => geometryChanged);
   console.log(
-    `Candidate comparison ${before.sha} → ${result.sha}: same environment ${visual.candidateEnvironmentMatches}; ${compared.length} images compared, ${changed} differences, ${moved}/${before.cases.length} edit layout summaries changed.`,
+    `::notice title=Candidate image comparison::${before.sha} → ${result.sha}: same environment ${visual.candidateEnvironmentMatches}; ${compared.length} images compared, ${changed.length} differences; ${changedGeometry.length}/${before.cases.length} measured profiles changed.`,
   );
+  for (const { image } of changed.slice(0, 10))
+    console.log(`::notice title=Candidate image difference::${image}`);
+  for (const { engine, profile } of changedGeometry)
+    console.log(`::notice title=Candidate geometry difference::${engine}/${profile}`);
   for (const pair of before.cases) {
     console.log(
       `::notice title=Manuscript layout comparison::${pair.engine}/${pair.profile} first block y ${pair.firstBlockY.map(Math.round).join(" → ")} px, article width ${pair.width.map(Math.round).join(" → ")} px`,

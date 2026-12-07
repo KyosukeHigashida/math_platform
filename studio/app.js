@@ -85,7 +85,7 @@ async function render() {
   const root = $("#document");
   root.replaceChildren();
   document.body.classList.toggle("view", viewing);
-  $("#mode").textContent = viewing ? "編集に戻る" : "閲覧する";
+  $("#mode").textContent = viewing ? "編集に戻る" : "原稿を閲覧する";
   for (const block of doc.blocks) {
     const section = element("section");
     section.className = "block " + (block.layout === "half" ? "half" : "");

@@ -113,6 +113,7 @@ function render() {
 }
 function notice(message) {
   $("#notice").textContent = message;
+  $("#panel-notice").textContent = $("#manuscripts").hidden ? "" : message;
 }
 function highlight() {
   for (const [id, e] of renderer.nodes)
@@ -580,6 +581,7 @@ async function openDraft(name) {
     properties();
     rememberDraft(name);
     panels.close("manuscripts", false);
+    notice("");
     if (value.version === 1) {
       notice(
         "旧原稿を読み込みました。編集後の保存でversion 2へ移行し、旧版はバックアップに残ります。",

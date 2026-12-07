@@ -210,11 +210,13 @@ html {
   margin: 10px auto 0;
   overflow-wrap: anywhere;
 }
-#notice:empty {
+#notice:empty,
+#panel-notice:empty {
   display: none;
 }
 #notice,
-#formula-error {
+#formula-error,
+#panel-notice {
   color: var(--studio-danger);
   font-size: 14px;
 }

@@ -148,7 +148,9 @@ const base = process.env.TEST_URL || "http://127.0.0.1:3002/";
     assert(
       (await page.locator("#save-path").innerText()).endsWith(name + ".json"),
     );
+    assert.match(await page.locator("#panel-notice").innerText(), /原稿が破損/);
     assert.equal(await page.locator(".school-example").count(), 1);
+    await page.locator('[data-close-panel="manuscripts"]').click();
     // External writer causes a conflict, preserving the editor's text.
     disk = await (
       await page.request.get(base + "api/drafts/" + name + ".json")

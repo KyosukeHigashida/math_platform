@@ -11,7 +11,8 @@ let doc = newDocument(),
   composing = false,
   renderQueue = Promise.resolve(),
   selection = null,
-  formulaTarget = null;
+  formulaTarget = null,
+  switchingDraft = false;
 const storage = new Storage(
   () => doc,
   (state, detail, path) => {
@@ -436,6 +437,7 @@ $("#mode").onclick = () => {
 };
 $("#save").onclick = () => storage.save();
 document.addEventListener("keydown", (e) => {
+  if (switchingDraft) return;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
     e.preventDefault();
     storage.save();
@@ -480,12 +482,42 @@ function mayLeave() {
     )
   );
 }
+// Keep the author on one document until both the read and validation succeed.
+async function changeDraft(action) {
+  if (switchingDraft || composing) return;
+  switchingDraft = true;
+  document.body.inert = true;
+  const pending = storage.timer !== null;
+  clearTimeout(storage.timer);
+  storage.timer = null;
+  try {
+    await renderQueue;
+    if (storage.busy) await storage.busy;
+    await action();
+  } catch (error) {
+    notice(error.message);
+  } finally {
+    document.body.inert = false;
+    switchingDraft = false;
+    if (
+      pending &&
+      storage.name &&
+      storage.dirty &&
+      !storage.conflict &&
+      storage.timer === null
+    ) {
+      storage.scheduleSave();
+    }
+  }
+}
+
 async function openDraft(name) {
   if (!name || !mayLeave()) return;
   try {
-    const value = await storage.load(name);
-    const next = migrate(value);
-    doc = next;
+    const file = await storage.load(name);
+    const value = file.document;
+    doc = migrate(value);
+    storage.adopt(name, file.revision, file.path);
     history = [];
     future = [];
     selected = doc.blocks[0]?.id;
@@ -500,81 +532,76 @@ async function openDraft(name) {
     }
   } catch (e) {
     notice(e.message);
-    if (e.status === 422) {
-      storage.name = name;
-      storage.revision = e.revision;
-      storage.path = name;
-      storage.conflict = true;
-      $("#conflict").hidden = false;
-    }
+    if (e.status === 422) $("#drafts").value = name;
   }
 }
-$("#open-draft").onclick = () => openDraft($("#drafts").value);
+$("#open-draft").onclick = () =>
+  changeDraft(() => openDraft($("#drafts").value));
 $("#refresh").onclick = refresh;
-$("#new").onclick = async () => {
-  if (!mayLeave()) return;
-  const name = prompt("原稿名（英数字・ハイフン。例: sets-note）");
-  if (!name) return;
-  if (storage.busy) await storage.busy;
-  clearTimeout(storage.timer);
-  const next = newDocument();
-  const old = doc;
-  $("#document").inert = true;
-  doc = next;
-  const ok = await storage.saveAs(
-    name.endsWith(".json") ? name : name + ".json",
-  );
-  if (!ok) {
-    doc = old;
-    $("#document").inert = false;
-    notice("新規作成に失敗しました。原稿名を確認してください。");
-    return;
-  }
-  $("#document").inert = false;
-  localStorage.setItem("studio-last", storage.name);
-  history = [];
-  future = [];
-  selected = doc.blocks[1].id;
-  renderer.destroy();
-  await render();
-  properties();
-  await refresh();
-};
-$("#save-as").onclick = async () => {
-  const name = prompt("別名で保存（英数字・ハイフン）");
-  if (name) {
-    if (await storage.saveAs(name.endsWith(".json") ? name : name + ".json"))
-      localStorage.setItem("studio-last", storage.name);
-    refresh();
-  }
-};
-$("#reload-disk").onclick = () => openDraft(storage.name);
-$("#restore-backup").onclick = async () => {
-  const name = $("#drafts").value || storage.name;
-  if (!name || !mayLeave()) return;
-  try {
+$("#new").onclick = () =>
+  changeDraft(async () => {
+    if (!mayLeave()) return;
+    const name = prompt("原稿名（英数字・ハイフン。例: sets-note）");
+    if (!name) return;
     if (storage.busy) await storage.busy;
     clearTimeout(storage.timer);
-    const backup = await storage.backup(name);
-    doc = migrate(backup.document);
-    renderer.destroy();
-    selected = doc.blocks[0]?.id;
+    const next = newDocument();
+    const old = doc;
+    doc = next;
+    const ok = await storage.saveAs(
+      name.endsWith(".json") ? name : name + ".json",
+    );
+    if (!ok) {
+      doc = old;
+      notice("新規作成に失敗しました。原稿名を確認してください。");
+      return;
+    }
+    localStorage.setItem("studio-last", storage.name);
     history = [];
     future = [];
-    storage.name = null;
-    storage.revision = null;
-    storage.conflict = false;
-    storage.path = "バックアップを復旧中（別名保存してください）";
-    storage.edited();
+    selected = doc.blocks[1].id;
+    renderer.destroy();
     await render();
     properties();
-    notice(
-      "バックアップを読み込みました。「別名保存」で復旧原稿を保存してください。元ファイルは変更していません。",
-    );
-  } catch (e) {
-    notice(e.message);
-  }
-};
+    await refresh();
+  });
+$("#save-as").onclick = () =>
+  changeDraft(async () => {
+    const name = prompt("別名で保存（英数字・ハイフン）");
+    if (name) {
+      if (await storage.saveAs(name.endsWith(".json") ? name : name + ".json"))
+        localStorage.setItem("studio-last", storage.name);
+      refresh();
+    }
+  });
+$("#reload-disk").onclick = () => changeDraft(() => openDraft(storage.name));
+$("#restore-backup").onclick = () =>
+  changeDraft(async () => {
+    const name = $("#drafts").value || storage.name;
+    if (!name || !mayLeave()) return;
+    try {
+      if (storage.busy) await storage.busy;
+      clearTimeout(storage.timer);
+      const backup = await storage.backup(name);
+      doc = migrate(backup.document);
+      renderer.destroy();
+      selected = doc.blocks[0]?.id;
+      history = [];
+      future = [];
+      storage.name = null;
+      storage.revision = null;
+      storage.conflict = false;
+      storage.path = "バックアップを復旧中（別名保存してください）";
+      storage.edited();
+      await render();
+      properties();
+      notice(
+        "バックアップを読み込みました。「別名保存」で復旧原稿を保存してください。元ファイルは変更していません。",
+      );
+    } catch (e) {
+      notice(e.message);
+    }
+  });
 function download() {
   const a = el("a");
   a.href = URL.createObjectURL(
@@ -586,34 +613,35 @@ function download() {
 }
 $("#export").onclick = download;
 $("#open").onclick = () => {
-  if (mayLeave()) $("#file").click();
+  $("#file").click();
 };
-$("#file").onchange = async (e) => {
-  try {
-    const file = e.target.files[0];
-    if (!file) return;
-    if (file.size > 5e6) throw Error("5MBを超えています");
-    const next = migrate(JSON.parse(await file.text()));
-    if (storage.busy) await storage.busy;
-    clearTimeout(storage.timer);
-    doc = next;
-    storage.name = null;
-    storage.revision = null;
-    storage.conflict = false;
-    storage.path = "取り込んだ原稿（別名保存してください）";
-    storage.edited();
-    history = [];
-    future = [];
-    selected = doc.blocks[0]?.id;
-    renderer.destroy();
-    await render();
-    properties();
-  } catch (error) {
-    notice(error.message);
-  } finally {
-    e.target.value = "";
-  }
-};
+$("#file").onchange = (e) =>
+  changeDraft(async () => {
+    try {
+      const file = e.target.files[0];
+      if (!file || !mayLeave()) return;
+      if (file.size > 5e6) throw Error("5MBを超えています");
+      const next = migrate(JSON.parse(await file.text()));
+      if (storage.busy) await storage.busy;
+      clearTimeout(storage.timer);
+      doc = next;
+      storage.name = null;
+      storage.revision = null;
+      storage.conflict = false;
+      storage.path = "取り込んだ原稿（別名保存してください）";
+      storage.edited();
+      history = [];
+      future = [];
+      selected = doc.blocks[0]?.id;
+      renderer.destroy();
+      await render();
+      properties();
+    } catch (error) {
+      notice(error.message);
+    } finally {
+      e.target.value = "";
+    }
+  });
 window.addEventListener("beforeunload", (e) => {
   if (storage.dirty || composing) {
     e.preventDefault();
@@ -627,5 +655,5 @@ await refresh();
 const last = localStorage.getItem("studio-last");
 if (last && [...$("#drafts").options].some((o) => o.value === last)) {
   $("#drafts").value = last;
-  await openDraft(last);
+  await changeDraft(() => openDraft(last));
 }

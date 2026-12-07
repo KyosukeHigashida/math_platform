@@ -120,6 +120,32 @@ const base = process.env.TEST_URL || "http://127.0.0.1:3002/";
         b.content?.some((n) => n.text === "確定した日本語"),
       ),
     );
+    // A corrupt destination must neither take over the save target nor clear the current draft.
+    const broken = name + "-broken.json";
+    await page.route("**/api/drafts", (route) =>
+      route.fulfill({
+        json: { files: [name + ".json", broken], directory: "/test" },
+      }),
+    );
+    await page.route("**/api/drafts/" + broken, async (route) => {
+      assert(await page.locator("body").evaluate((node) => node.inert));
+      await route.fulfill({
+        status: 422,
+        json: { error: "原稿が破損しています" },
+      });
+    });
+    await page.locator("#refresh").click();
+    await page.locator("#drafts").selectOption(broken);
+    await page.locator("#open-draft").click();
+    await page.waitForFunction(
+      () =>
+        !document.body.inert &&
+        document.querySelector("#notice").textContent.includes("原稿が破損"),
+    );
+    assert(
+      (await page.locator("#save-path").innerText()).endsWith(name + ".json"),
+    );
+    assert.equal(await page.locator(".school-example").count(), 1);
     // External writer causes a conflict, preserving the editor's text.
     disk = await (
       await page.request.get(base + "api/drafts/" + name + ".json")

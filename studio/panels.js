@@ -27,6 +27,7 @@ export function setupPanels() {
   }
   function open(id) {
     const panel = panels.get(id);
+    if (!panel.element.hidden) return;
     panel.element.hidden = false;
     panel.toggle.setAttribute("aria-expanded", "true");
     if (!wide.matches) {
@@ -59,5 +60,5 @@ export function setupPanels() {
       stack.offsetHeight + "px",
     );
   }).observe(stack);
-  return { close };
+  return { open, close };
 }

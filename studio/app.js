@@ -4,9 +4,14 @@ import {
   migrate,
   clone,
   inlineFromDOM,
+  MAX_BLOCKS,
+  MAX_INLINE,
 } from "./model.js";
 import { Storage } from "./storage.js";
-import { Renderer, el, inlineMath } from "./render.js";
+import { Renderer, el, inlineMath, inline, breakNode, keepBreakEditable } from "./render.js";
+import { readSelection, rangeAt, selectRange } from "./selection.js";
+import { examples } from "./registry.js";
+import { lessonSource, publication } from "./lessons.js";
 import { renderInspector } from "./inspector.js";
 import { setupPanels } from "./panels.js";
 const $ = (s) => document.querySelector(s);
@@ -27,7 +32,10 @@ let doc = newDocument(),
   renderQueue = Promise.resolve(),
   selection = null,
   formulaTarget = null,
-  switchingDraft = false;
+  resume = null,
+  textHistory = null,
+  switchingDraft = false,
+  focusAfterSwitch = null;
 const storage = new StorageBackend(
   () => doc,
   (state, detail, path) => {
@@ -40,6 +48,7 @@ const storage = new StorageBackend(
     title.title = title.textContent;
     $("#status").dataset.state = state;
     $("#conflict").hidden = state !== "競合";
+    $("#save-failed").hidden = state !== "保存失敗";
     if (state === "保存失敗" || state === "競合") notice(detail);
     else if (state === "保存済み" && detail) notice("");
   },
@@ -48,52 +57,28 @@ const renderer = new Renderer($("#document"), setup);
 function current() {
   return doc.blocks.find((b) => b.id === selected);
 }
-function caret() {
-  const root = renderer.nodes.get(selected)?.content,
-    s = getSelection();
-  if (!root || !s.rangeCount || !root.contains(s.anchorNode)) return null;
-  const r = s.getRangeAt(0);
-  function path(node) {
-    const indices = [];
-    while (node !== root && node.parentNode) {
-      indices.unshift([...node.parentNode.childNodes].indexOf(node));
-      node = node.parentNode;
-    }
-    return indices;
-  }
-  return {
-    start: path(r.startContainer),
-    end: path(r.endContainer),
-    a: r.startOffset,
-    b: r.endOffset,
-  };
+function caret(id = selected) {
+  const root = renderer.nodes.get(id)?.content;
+  const offset = root?.isContentEditable && readSelection(root);
+  return offset ? { id, ...offset } : null;
 }
-function restoreCaret(saved) {
-  const root = renderer.nodes.get(selected)?.content;
-  if (!root) return;
-  root.focus({ preventScroll: true });
-  if (!saved) {
-    focus(selected);
-    return;
-  }
-  const locate = (path) =>
-    path.reduce((node, i) => node.childNodes[i] || node, root);
-  const start = locate(saved.start),
-    end = locate(saved.end),
-    limit = (n) => (n.nodeType === 3 ? n.length : n.childNodes.length);
-  const range = document.createRange();
-  range.setStart(start, Math.min(saved.a, limit(start)));
-  range.setEnd(end, Math.min(saved.b, limit(end)));
-  getSelection().removeAllRanges();
-  getSelection().addRange(range);
-  rememberSelection();
+function restoreCaret(saved, id = saved?.id, shouldFocus = true) {
+  const root = renderer.nodes.get(id)?.content;
+  if (!root?.isContentEditable) return;
+  selectRange(root, rangeAt(root, saved), shouldFocus);
+  selection = caret(id);
 }
-function snapshot(savedCaret = caret()) {
-  history.push({ document: clone(doc), selected, caret: savedCaret });
-  if (history.length > 100) history.shift();
+function snapshot(savedCaret = caret() ?? selection) {
+  const bytes = JSON.stringify(doc).length * 2;
+  history.push({ document: clone(doc), selected, caret: savedCaret, bytes });
+  let bytesUsed = history.reduce((total, item) => total + item.bytes, 0);
+  while (history.length > 1 && (history.length > 100 || bytesUsed > 16_000_000))
+    bytesUsed -= history.shift().bytes;
   future = [];
 }
 function mutate(fn) {
+  if (viewing || composing) return Promise.resolve();
+  textHistory = null;
   snapshot();
   fn();
   storage.edited();
@@ -105,6 +90,7 @@ function render() {
     .then(() => {
       document.body.classList.toggle("view", viewing);
       $("#mode").textContent = viewing ? "編集に戻る" : "閲覧";
+      $("#start-writing").hidden = viewing || !!storage.name || storage.dirty;
       highlight();
     })
     .catch((e) => notice("表示エラー: " + e.message));
@@ -125,26 +111,121 @@ function pick(id) {
   properties();
 }
 function rememberSelection() {
-  const s = getSelection();
-  if (s.rangeCount && $("#document").contains(s.anchorNode))
-    selection = s.getRangeAt(0).cloneRange();
+  if (!viewing) selection = caret() ?? selection;
 }
-function sync(id, root) {
+function sync(id, root, inputType) {
   const b = doc.blocks.find((b) => b.id === id);
-  if (!b) return;
+  if (!b || viewing) return;
   const content = inlineFromDOM(root);
-  if (JSON.stringify(content) !== JSON.stringify(b.content)) {
-    snapshot();
-    b.content = content;
-    renderer.acknowledge(id, b);
-    storage.edited();
+  if (JSON.stringify(content) === JSON.stringify(b.content)) return;
+  const previous = b.content;
+  b.content = content;
+  const tooLarge = content.length > MAX_INLINE ||
+    (JSON.stringify(doc).length > 400_000 &&
+      new TextEncoder().encode(JSON.stringify(doc, null, 2)).length >= 5_000_000);
+  b.content = previous;
+  if (tooLarge) {
+    inline(root, previous);
+    void SiteMath.render(root);
+    restoreCaret(selection?.id === id ? selection : null, id);
+    notice("原稿の上限に達しました。この入力は保存済みの本文に反映していません。");
+    return;
   }
+  const now = performance.now();
+  const coalesce = inputType === "insertText";
+  if (!coalesce || !textHistory || textHistory.id !== id || now - textHistory.time > 650)
+    snapshot(selection?.id === id ? selection : null);
+  textHistory = coalesce ? { id, time: now } : null;
+  b.content = content;
+  renderer.acknowledge(id, b);
+  storage.edited();
+  rememberSelection();
+}
+function replaceSelection(root, nodes, saved = null) {
+  const range = rangeAt(root, saved);
+  range.deleteContents();
+  const fragment = document.createDocumentFragment();
+  fragment.append(...nodes);
+  const last = fragment.lastChild;
+  if (last) {
+    range.insertNode(fragment);
+    range.setStartAfter(last);
+  }
+  range.collapse(true);
+  keepBreakEditable(root);
+  selectRange(root, range);
+}
+function splitBlock(id, root, explicit = false) {
+  const b = doc.blocks.find((item) => item.id === id);
+  if (!b || !roomForBlocks() || (explicit && b.slot)) return;
+  const range = rangeAt(root, caret(id));
+  const left = range.cloneRange();
+  left.selectNodeContents(root);
+  left.setEnd(range.startContainer, range.startOffset);
+  const right = range.cloneRange();
+  right.selectNodeContents(root);
+  right.setStart(range.endContainer, range.endOffset);
+  if (b.slot) {
+    addAt("paragraph", doc.blocks.indexOf(b) + 1);
+    return;
+  }
+  const next = block();
+  next.content = inlineFromDOM(right.cloneContents());
+  void mutate(() => {
+    unpair(b);
+    b.content = inlineFromDOM(left.cloneContents());
+    doc.blocks.splice(doc.blocks.indexOf(b) + 1, 0, next);
+    selected = next.id;
+  }).then(() => {
+    restoreCaret({ id: next.id, start: 0, end: 0 });
+    properties();
+  });
+}
+function enter(id, root, soft) {
+  rememberSelection();
+  const b = doc.blocks.find((item) => item.id === id);
+  if (!soft && b?.type === "heading") {
+    splitBlock(id, root);
+    return;
+  }
+  replaceSelection(root, [breakNode(!soft)], caret(id));
+  sync(id, root);
+}
+function deleteBreak(root, id, backward) {
+  const at = caret(id);
+  if (!at || at.start !== at.end) return false;
+  const index = at.start - Number(backward);
+  if (index < 0) return false;
+  let position = 0;
+  const b = doc.blocks.find((item) => item.id === id);
+  for (const node of b.content) {
+    if (position === index && ["paragraph-break", "line-break"].includes(node.type)) {
+      replaceSelection(root, [], { start: index, end: index + 1 });
+      sync(id, root);
+      return true;
+    }
+    position += ["text", "strong"].includes(node.type) ? node.text.length : 1;
+    if (position > index) break;
+  }
+  return false;
 }
 function setup(entry, id) {
   const { section, content } = entry;
-  section.addEventListener("focusin", () => pick(id));
-  section.addEventListener("click", () => pick(id));
+  if (section !== content) {
+    const after = el("button", "+");
+    after.type = "button";
+    after.className = "insert-here";
+    after.setAttribute("aria-label", "このブロックの後に挿入");
+    after.onclick = (event) => {
+      event.stopPropagation();
+      openInsert(doc.blocks.findIndex((item) => item.id === id) + 1);
+    };
+    section.append(after);
+  }
+  section.addEventListener("focusin", () => { if (!viewing) pick(id); });
+  section.addEventListener("click", () => { if (!viewing) pick(id); });
   content.addEventListener("compositionstart", () => {
+    rememberSelection();
     composing = true;
     storage.composing = true;
     storage.emit("未保存", "日本語入力の確定を待っています");
@@ -154,228 +235,392 @@ function setup(entry, id) {
     composing = false;
     storage.composing = false;
     sync(id, content);
-    storage.edited();
+    if (storage.dirty) storage.scheduleSave();
   });
-  content.addEventListener("input", (e) => {
-    if (!composing && !e.isComposing) sync(id, content);
-  });
-  content.addEventListener("keyup", rememberSelection);
-  content.addEventListener("mouseup", rememberSelection);
-  content.addEventListener("paste", (e) => {
-    if (viewing) return;
-    e.preventDefault();
-    document.execCommand(
-      "insertText",
-      false,
-      e.clipboardData.getData("text/plain"),
-    );
-  });
-  content.addEventListener("click", (e) => {
-    const math = e.target.closest("[data-inline-math]");
-    if (math && !viewing) openFormula(math, id);
-  });
-  content.addEventListener("keydown", (e) => {
-    if (composing || e.isComposing) return;
-    const math = e.target.closest("[data-inline-math]");
-    if (math && ["Enter", " "].includes(e.key) && !viewing) {
-      e.preventDefault();
-      openFormula(math, id);
-      return;
+  content.addEventListener("beforeinput", (event) => {
+    if (composing || event.isComposing || !content.isContentEditable) return;
+    rememberSelection();
+    if (["insertParagraph", "insertLineBreak"].includes(event.inputType)) {
+      event.preventDefault();
+      enter(id, content, event.inputType === "insertLineBreak");
     }
-    if (
-      e.key === "Enter" &&
-      !e.shiftKey &&
-      !viewing &&
-      ["heading", "paragraph"].includes(
-        doc.blocks.find((b) => b.id === id)?.type,
-      )
-    ) {
-      e.preventDefault();
-      const range = getSelection().getRangeAt(0);
-      const tail = range.cloneRange();
-      tail.selectNodeContents(content);
-      tail.setStart(range.endContainer, range.endOffset);
-      const fragment = tail.extractContents();
-      range.deleteContents();
-      const wrap = el("div");
-      wrap.append(fragment);
-      const next = block();
-      next.content = inlineFromDOM(wrap);
-      snapshot();
-      const b = doc.blocks.find((b) => b.id === id);
-      b.content = inlineFromDOM(content);
-      renderer.acknowledge(id, b);
-      doc.blocks.splice(doc.blocks.indexOf(b) + 1, 0, next);
-      selected = next.id;
-      storage.edited();
-      render().then(() => {
-        focus(selected);
-        properties();
-      });
+    if (["deleteContentBackward", "deleteContentForward"].includes(event.inputType) &&
+        deleteBreak(content, id, event.inputType === "deleteContentBackward"))
+      event.preventDefault();
+    if (["historyUndo", "historyRedo"].includes(event.inputType)) {
+      event.preventDefault();
+      undo(event.inputType === "historyRedo");
+    }
+  });
+  content.addEventListener("input", (event) => {
+    if (!composing && !event.isComposing) sync(id, content, event.inputType);
+  });
+  content.addEventListener("paste", (event) => {
+    if (!content.isContentEditable || composing) return;
+    event.preventDefault();
+    rememberSelection();
+    const nodes = event.clipboardData.getData("text/plain").split(/\r\n?|\n/)
+      .flatMap((line, index) => [
+        ...(index ? [breakNode(true)] : []),
+        ...(line ? [document.createTextNode(line)] : []),
+      ]);
+    replaceSelection(content, nodes, caret(id));
+    sync(id, content);
+  });
+  const editMath = (event) => {
+    const math = event.target.closest("[data-inline-math]");
+    if (math && !viewing && !composing) {
+      event.preventDefault();
+      openFormula({ id, target: math, display: math.dataset.display === "true" });
+    }
+  };
+  content.addEventListener("click", editMath);
+  content.addEventListener("keydown", (event) => {
+    if (composing || event.isComposing || event.keyCode === 229 || viewing) return;
+    const math = event.target.closest("[data-inline-math]");
+    if (math && ["Enter", " "].includes(event.key)) editMath(event);
+    else if (content.isContentEditable && event.key === "Enter") {
+      event.preventDefault();
+      enter(id, content, event.shiftKey);
     }
   });
 }
-function focus(id) {
-  const root = renderer.nodes.get(id)?.content;
-  if (!root) return;
-  root.focus();
-  const range = document.createRange();
-  range.selectNodeContents(root);
-  range.collapse(false);
-  getSelection().removeAllRanges();
-  getSelection().addRange(range);
-  rememberSelection();
-}
+document.addEventListener("selectionchange", () => {
+  if (!composing) rememberSelection();
+});
 function undo(redo = false) {
-  if (composing) return;
-  const from = redo ? future : history,
-    to = redo ? history : future;
+  if (composing || viewing || switchingDraft) return;
+  const from = redo ? future : history;
+  const to = redo ? history : future;
   if (!from.length) return;
-  to.push({ document: clone(doc), selected, caret: caret() });
+  textHistory = null;
+  to.push({
+    document: clone(doc), selected, caret: caret() ?? selection,
+    bytes: JSON.stringify(doc).length * 2,
+  });
   const saved = from.pop();
   doc = saved.document;
   selected = saved.selected;
+  selection = saved.caret;
   storage.edited();
   render().then(() => {
-    restoreCaret(saved.caret);
+    if (saved.caret) restoreCaret(saved.caret);
     properties();
   });
 }
-function add(type, after = true) {
-  if (composing) return;
-  const b = block(type);
-  if (type === "interactive") {
-    b.ref = "school";
-    b.state = "ready";
-  }
-  mutate(() => {
-    const index = doc.blocks.findIndex((b) => b.id === selected);
-    doc.blocks.splice(
-      index < 0 ? doc.blocks.length : index + (after ? 1 : 0),
-      0,
-      b,
-    );
+function roomForBlocks(count = 1) {
+  if (doc.blocks.length + count <= MAX_BLOCKS) return true;
+  notice("組版ブロックが500個に達しました。既存の本文には続けて書けます。");
+  return false;
+}
+function addAt(type, index, fields = {}) {
+  if (viewing || composing || !roomForBlocks()) return;
+  const b = Object.assign(block(type), fields);
+  return mutate(() => {
+    const previous = doc.blocks[index - 1];
+    if (previous?.rowId && previous.rowId === doc.blocks[index]?.rowId) unpair(previous);
+    doc.blocks.splice(index, 0, b);
     selected = b.id;
   }).then(() => {
     properties();
-    if (["heading", "paragraph"].includes(type)) focus(b.id);
+    restoreCaret(null, b.id);
   });
 }
+let insertion;
+function openInsert(index) {
+  if (viewing || composing || !roomForBlocks()) return;
+  insertion = { index, type: null };
+  $("#insert-kinds").hidden = false;
+  $("#insert-fields").hidden = true;
+  $("#insert-fields").reset();
+  $("#insert-error").textContent = "";
+  $("#insert-dialog").showModal();
+}
+for (const [id, label] of Object.entries(examples)) {
+  const option = el("option", label);
+  option.value = id;
+  $("#insert-example").append(option);
+}
+$("#insert-example").prepend(new Option("図を選んでください", "", true, true));
+$("#insert-dialog").addEventListener("click", (event) => {
+  const type = event.target.dataset.insert;
+  if (!type) return;
+  if (type === "formula") {
+    $("#insert-dialog").close();
+    openFormula({ index: insertion.index, display: true });
+  } else if (["paragraph", "heading"].includes(type)) {
+    $("#insert-dialog").close();
+    void addAt(type, insertion.index);
+  } else {
+    insertion.type = type;
+    $("#insert-kinds").hidden = true;
+    $("#insert-fields").hidden = false;
+    const fields = { interactive: ["example"], image: ["url", "alt"], reservation: ["note"] };
+    for (const field of ["example", "url", "alt", "note"])
+      $(`#insert-${field}-field`).hidden = !fields[type].includes(field);
+    $(`#insert-${fields[type][0]}`).focus();
+  }
+});
+$("#insert-cancel").onclick = () => $("#insert-dialog").close();
+$("#insert-fields").onsubmit = (event) => {
+  event.preventDefault();
+  const { index, type } = insertion;
+  const values = {
+    interactive: { ref: $("#insert-example").value, state: "ready" },
+    image: { src: $("#insert-url").value.trim(), alt: $("#insert-alt").value },
+    reservation: { instructions: $("#insert-note").value },
+  };
+  const fields = values[type];
+  if ((type === "interactive" && !fields.ref) ||
+      (type === "image" && !/^(https?:\/\/|data:image\/(png|jpeg|webp);base64,)/.test(fields.src))) {
+    $("#insert-error").textContent = type === "image" ? "画像URLを確認してください。" : "図を選んでください。";
+    return;
+  }
+  $("#insert-dialog").close();
+  void addAt(type, index, fields);
+};
 function properties() {
   const index = doc.blocks.findIndex((b) => b.id === selected);
-  renderInspector(doc.blocks[index], doc.blocks[index + 1], mutate, properties);
+  const b = doc.blocks[index];
+  const adjacent = [doc.blocks[index - 1], doc.blocks[index + 1]].filter(Boolean);
+  const isFigure = (item) => ["interactive", "image", "reservation"].includes(item?.type);
+  const isText = (item) => item?.type === "paragraph";
+  const partner = adjacent.find((item) => b?.pairSide && item.rowId === b.rowId) ??
+    adjacent.find((item) =>
+      (isText(b) && isFigure(item)) || (isFigure(b) && isText(item)),
+    );
+  const figure = isFigure(b) ? b : partner;
+  const text = isText(b) ? b : partner;
+  const mayPair = partner && (!text.slot || doc.blocks.indexOf(figure) === doc.blocks.indexOf(text) + 1) &&
+    (!figure.pairSide || figure.rowId === text.rowId) &&
+    (!text.pairSide || figure.rowId === text.rowId);
+  const pair = mayPair ? {
+    partner,
+    value: figure.pairSide ?? "stacked",
+    apply(value) {
+      mutate(() => {
+        for (const item of [figure, text]) {
+          item.rowId = value === "stacked" ? "" : text.id;
+          item.layout = value === "stacked" ? "full" : "half";
+          if (value === "stacked") delete item.pairSide;
+        }
+        if (value !== "stacked") {
+          figure.pairSide = value;
+          text.pairSide = value === "left" ? "right" : "left";
+        }
+      }).then(() => {
+        properties();
+        if (matchMedia("(max-width: 1369px)").matches) {
+          panels.close("inspector");
+          renderer.nodes.get(text.id)?.section.scrollIntoView({ block: "center" });
+        }
+      });
+    },
+  } : null;
+  renderInspector(b, doc.blocks[index + 1], mutate, properties, pair);
 }
-function openFormula(target, id, range = null) {
-  formulaTarget = { target, id, range };
-  $("#latex").value = target?.dataset.inlineMath ?? "";
+function unpair(item) {
+  if (!item?.pairSide) return;
+  const row = item.rowId;
+  for (const entry of doc.blocks) {
+    if (entry.rowId !== row) continue;
+    delete entry.pairSide;
+    entry.rowId = "";
+    entry.layout = "full";
+  }
+}
+function openFormula(intent) {
+  formulaTarget = { ...intent, resume: caret() ?? selection };
+  $("#formula-title").textContent = intent.display
+    ? (intent.target ? "独立数式を編集" : "独立数式を挿入")
+    : (intent.target ? "文中数式を編集" : "文中数式を挿入");
+  $("#latex").value = intent.target?.dataset.inlineMath ?? "";
   $("#formula-error").textContent = "";
+  $("#formula-preview").removeAttribute("data-tex");
   $("#formula-preview").replaceChildren();
   $("#formula-dialog").showModal();
   $("#latex").focus();
 }
-$("#insert-math").onpointerdown = (e) => e.preventDefault();
+$("#insert-math").onpointerdown = (event) => event.preventDefault();
 $("#insert-math").onclick = () => {
-  if (!current() || !["heading", "paragraph"].includes(current().type))
-    return notice("数式を入れる段落を選んでください");
+  if (composing || !["heading", "paragraph"].includes(current()?.type))
+    return notice("文中数式を入れる場所を本文で選んでください。");
   rememberSelection();
-  openFormula(null, selected, selection);
+  openFormula({ id: selected, offset: selection?.id === selected ? selection : null });
 };
-$("#formula-cancel").onclick = () => $("#formula-dialog").close();
-$("#formula-apply").onclick = async () => {
-  const tex = $("#latex").value,
-    preview = $("#formula-preview");
-  preview.replaceChildren();
-  delete preview.dataset.renderedTex;
-  preview.dataset.tex = tex;
-  try {
-    await SiteMath.render(preview);
-  } catch {
-    $("#formula-error").textContent =
-      "LaTeXを確認してください。原稿は変更していません。";
+const formulaDialog = $("#formula-dialog");
+let formulaBusy = false;
+formulaDialog.addEventListener("cancel", (event) => {
+  event.preventDefault();
+  cancelFormula();
+});
+function cancelFormula() {
+  if (formulaBusy) return;
+  formulaDialog.close();
+  if (formulaTarget.resume) restoreCaret(formulaTarget.resume);
+}
+$("#formula-cancel").onclick = cancelFormula;
+async function formulaAction(commit) {
+  if (formulaBusy) return;
+  const intent = formulaTarget;
+  const tex = $("#latex").value.trim();
+  $("#formula-error").textContent = "";
+  if (!tex) {
+    $("#formula-error").textContent = "LaTeXを入力してください。";
     return;
   }
-  const { target, id, range } = formulaTarget,
-    b = doc.blocks.find((b) => b.id === id);
-  if (!b) return;
-  snapshot();
-  if (b.type === "formula") {
-    b.text = tex;
-    storage.edited();
-    await render();
-  } else {
-    const root = renderer.nodes.get(id).content;
-    if (target) {
-      target.dataset.inlineMath = tex;
-      target.dataset.tex = tex;
-      await SiteMath.render(target);
+  formulaBusy = true;
+  for (const button of formulaDialog.querySelectorAll("button")) button.disabled = true;
+  const preview = $("#formula-preview");
+  preview.dataset.tex = tex;
+  preview.dataset.display = String(!!intent.display);
+  try {
+    await SiteMath.render(preview, { draft: true });
+    if (!commit) return;
+    if (intent.index !== undefined) {
+      const next = doc.blocks[intent.index];
+      const reuse = next?.type === "paragraph" && !next.slot &&
+        next.content.every((node) => node.type === "text" && !node.text);
+      if (!roomForBlocks(reuse ? 1 : 2)) {
+        $("#formula-error").textContent = "数式と後続の本文を置く空きがありません。";
+        return;
+      }
+      const b = Object.assign(block("formula"), { text: tex });
+      const continuation = reuse ? next : block();
+      await mutate(() => {
+        const previous = doc.blocks[intent.index - 1];
+        if (previous?.rowId && previous.rowId === doc.blocks[intent.index]?.rowId) unpair(previous);
+        doc.blocks.splice(intent.index, 0, b, ...(reuse ? [] : [continuation]));
+        selected = continuation.id;
+      });
+      formulaDialog.close();
+      restoreCaret({ id: continuation.id, start: 0, end: 0 });
+      properties();
+      return;
+    }
+    const b = doc.blocks.find((item) => item.id === intent.id);
+    const root = renderer.nodes.get(intent.id)?.content;
+    if (!b || !root) return;
+    if (b.type === "formula") {
+      await mutate(() => { b.text = tex; });
+      formulaDialog.close();
+      renderer.nodes.get(b.id)?.content.querySelector("[data-inline-math]")?.focus();
+      if (b.slot) root.focus();
+      return;
+    }
+    // The dialog holds logical offsets. Materialize the current DOM range only on commit.
+    if (intent.target) {
+      intent.target.dataset.inlineMath = tex;
+      await SiteMath.setTex(intent.target, tex);
+      intent.target.setAttribute("aria-label", "数式を編集: " + tex);
     } else {
       const span = inlineMath(tex);
-      if (range && root.contains(range.startContainer)) {
-        range.deleteContents();
-        range.insertNode(span);
-      } else root.append(span);
       await SiteMath.render(span);
+      const range = rangeAt(root, intent.offset);
+      range.deleteContents();
+      range.insertNode(span);
+      intent.target = span;
     }
-    b.content = inlineFromDOM(root);
-    renderer.acknowledge(id, b);
-    storage.edited();
+    const after = document.createRange();
+    after.setStartAfter(intent.target);
+    after.collapse(true);
+    keepBreakEditable(root);
+    formulaDialog.close();
+    selectRange(root, after);
+    selection = intent.offset ?? intent.resume;
+    sync(b.id, root);
+  } catch (error) {
+    preview.replaceChildren();
+    delete preview.dataset.renderedTex;
+    delete preview.dataset.mathState;
+    $("#formula-error").textContent = "LaTeXを確認してください。確定できませんでした。";
+  } finally {
+    formulaBusy = false;
+    for (const button of formulaDialog.querySelectorAll("button")) button.disabled = false;
+    if (formulaDialog.open && commit) $("#latex").focus();
   }
-  $("#formula-dialog").close();
-  focus(id);
-};
-$("#strong").onpointerdown = (e) => e.preventDefault();
+}
+$("#formula-check").onclick = () => formulaAction(false);
+$("#formula-apply").onclick = () => formulaAction(true);
+$("#strong").onpointerdown = (event) => event.preventDefault();
 $("#strong").onclick = () => {
-  if (selection) {
-    getSelection().removeAllRanges();
-    getSelection().addRange(selection);
-    document.execCommand("bold");
-    const e = renderer.nodes.get(selected);
-    sync(selected, e.content);
-  }
+  if (composing || viewing || selection?.id !== selected) return;
+  restoreCaret(selection);
+  document.execCommand("bold");
+  sync(selected, renderer.nodes.get(selected).content);
 };
-$("#add").onclick = () => add($("#kind").value);
-$("#add-before").onclick = () => add($("#kind").value, false);
+$("#split-block").onclick = () => {
+  if (composing || viewing || current()?.type !== "paragraph") return;
+  const root = renderer.nodes.get(selected).content;
+  restoreCaret(selection?.id === selected ? selection : null, selected);
+  if (current().slot) {
+    notice("既存の本文枠は保持されます。新しい組版は「＋ 挿入」から追加できます。");
+  } else splitBlock(selected, root, true);
+};
+const insertIndex = (after) => {
+  const index = doc.blocks.findIndex((item) => item.id === selected);
+  return index < 0 ? doc.blocks.length : index + Number(after);
+};
+$("#add").onclick = () => openInsert(insertIndex(true));
+$("#add-before").onclick = () => openInsert(insertIndex(false));
 $("#move-up").onclick = () => move(-1);
 $("#move-down").onclick = () => move(1);
 function move(delta) {
   const i = doc.blocks.findIndex((b) => b.id === selected),
     j = i + delta;
-  if (i >= 0 && j >= 0 && j < doc.blocks.length)
+  if (i >= 0 && j >= 0 && j < doc.blocks.length &&
+      !doc.blocks[i].slot && !doc.blocks[j].slot)
     mutate(
-      () => ([doc.blocks[i], doc.blocks[j]] = [doc.blocks[j], doc.blocks[i]]),
+      () => {
+        unpair(doc.blocks[i]);
+        unpair(doc.blocks[j]);
+        [doc.blocks[i], doc.blocks[j]] = [doc.blocks[j], doc.blocks[i]];
+      },
     ).then(properties);
 }
 $("#delete").onclick = () => {
-  if (current() && confirm("選択したブロックを削除しますか？"))
+  if (current() && !current().slot && confirm("選択したブロックを削除しますか？"))
     mutate(
-      () => (doc.blocks = doc.blocks.filter((b) => b.id !== selected)),
+      () => {
+        unpair(current());
+        doc.blocks = doc.blocks.filter((b) => b.id !== selected);
+        selected = doc.blocks[0]?.id;
+      },
     ).then(properties);
 };
 $("#undo").onclick = () => undo();
 $("#redo").onclick = () => undo(true);
-$("#mode").onclick = () => {
-  if (composing) return;
-  viewing = !viewing;
-  if (viewing) {
+$("#mode").onpointerdown = rememberSelection;
+$("#mode").onclick = async () => {
+  if (composing || switchingDraft) return;
+  const scroll = scrollY;
+  if (!viewing) {
+    resume = caret() ?? selection;
     panels.close("manuscripts", false);
     panels.close("inspector", false);
   }
-  render();
+  viewing = !viewing;
+  await render();
+  if (!viewing && resume) {
+    pick(resume.id);
+    // Restore selection without opening a touch keyboard merely by changing modes.
+    restoreCaret(resume, resume.id, !matchMedia("(pointer: coarse)").matches);
+  }
+  scrollTo(0, scroll);
 };
 $("#save").onclick = () => storage.save();
-document.addEventListener("keydown", (e) => {
-  if (switchingDraft) return;
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
-    e.preventDefault();
-    storage.save();
+$("#retry-save").onclick = () => storage.save();
+document.addEventListener("keydown", (event) => {
+  if (switchingDraft || composing || event.isComposing || event.keyCode === 229) return;
+  if (!(event.ctrlKey || event.metaKey)) return;
+  const key = event.key.toLowerCase();
+  if (key === "s") {
+    event.preventDefault();
+    if (!formulaDialog.open) void storage.save();
   }
-  if (
-    (e.ctrlKey || e.metaKey) &&
-    e.key.toLowerCase() === "z" &&
-    !e.target.closest("dialog,input,textarea")
-  ) {
-    e.preventDefault();
-    undo(e.shiftKey);
+  if (key === "z" && !event.target.closest("dialog,input,textarea")) {
+    event.preventDefault();
+    if (!viewing) undo(event.shiftKey);
   }
 });
 async function refresh() {
@@ -384,10 +629,16 @@ async function refresh() {
     const list = $("#drafts");
     const previous = list.value;
     list.replaceChildren();
+    const buttons = $("#draft-list");
+    buttons.replaceChildren();
     for (const name of data.files) {
       const opt = el("option", name);
       opt.value = name;
       list.append(opt);
+      const button = el("button", name);
+      button.type = "button";
+      button.onclick = () => changeDraft(() => openDraft(name));
+      buttons.append(button);
     }
     list.value = data.files.includes(storage.name)
       ? storage.name
@@ -401,13 +652,22 @@ async function refresh() {
     );
   }
 }
-function mayLeave() {
-  return (
-    !storage.dirty ||
-    confirm(
-      "未保存の変更があります。JSONバックアップを保存してから切り替えることをおすすめします。変更を破棄しますか？",
-    )
-  );
+async function mayLeave() {
+  if (!storage.dirty) return true;
+  if (!storage.name) {
+    notice("編集中の原稿を「別名保存」してから切り替えてください。");
+    return false;
+  }
+  await storage.save();
+  return !storage.dirty;
+}
+function resetEditing() {
+  history = [];
+  future = [];
+  selection = null;
+  resume = null;
+  formulaTarget = null;
+  textHistory = null;
 }
 // Keep the author on one document until both the read and validation succeed.
 async function changeDraft(action) {
@@ -426,6 +686,10 @@ async function changeDraft(action) {
   } finally {
     document.body.inert = false;
     switchingDraft = false;
+    if (focusAfterSwitch) {
+      restoreCaret(null, focusAfterSwitch);
+      focusAfterSwitch = null;
+    }
     if (
       pending &&
       storage.name &&
@@ -438,38 +702,72 @@ async function changeDraft(action) {
   }
 }
 
-async function openDraft(name) {
-  if (!name || !mayLeave()) return;
+async function sourceFor(document) {
+  if (!document.lesson) return null;
+  const source = await lessonSource(document.lesson);
+  source.validate(document);
+  return source;
+}
+async function adoptDraft(name, file, source = null) {
+  const next = migrate(file.document);
+  const template = source ?? await sourceFor(next);
+  if (template) template.validate(next);
+  doc = next;
+  storage.adopt(name, file.revision, file.path);
+  resetEditing();
+  selected = doc.blocks[0]?.id;
+  viewing = !!doc.lesson;
+  renderer.useSource(template);
+  await render();
+  properties();
+  rememberDraft(name);
+  panels.close("manuscripts", false);
+  notice(file.document.version === 1
+    ? "旧原稿を読み込みました。次の保存でversion 2になり、旧版はバックアップに残ります。"
+    : "");
+}
+async function openDraft(name, discard = false) {
+  if (!name || (!discard && !(await mayLeave()))) return;
   try {
-    const file = await storage.load(name);
-    const value = file.document;
-    doc = migrate(value);
-    storage.adopt(name, file.revision, file.path);
-    history = [];
-    future = [];
-    selected = doc.blocks[0]?.id;
-    renderer.destroy();
-    await render();
-    properties();
-    rememberDraft(name);
-    panels.close("manuscripts", false);
-    notice("");
-    if (value.version === 1) {
-      notice(
-        "旧原稿を読み込みました。編集後の保存でversion 2へ移行し、旧版はバックアップに残ります。",
-      );
-    }
-  } catch (e) {
-    notice(e.message);
-    if (e.status === 422) $("#drafts").value = name;
+    await adoptDraft(name, await storage.load(name));
+  } catch (error) {
+    notice(error.message);
+    if (error.status === 422) $("#drafts").value = name;
   }
+}
+for (const button of document.querySelectorAll("[data-open-lesson]")) {
+  button.onclick = () => changeDraft(async () => {
+    if (!(await mayLeave())) return;
+    const id = button.dataset.openLesson;
+    const name = `lesson-${id}.json`;
+    const source = await lessonSource(id);
+    let file;
+    try {
+      file = await storage.load(name);
+    } catch (error) {
+      if (error.status !== 404) throw error;
+    }
+    if (file) {
+      if (file.document.lesson !== id) throw Error("この名前は別の原稿で使われています。");
+      await adoptDraft(name, file, source);
+      return;
+    }
+    const old = doc;
+    doc = source.draft();
+    if (!await storage.saveAs(name)) {
+      doc = old;
+      throw Error("教材の原稿を保存できませんでした。");
+    }
+    await adoptDraft(name, { document: doc, revision: storage.revision, path: storage.path }, source);
+    await refresh();
+  });
 }
 $("#open-draft").onclick = () =>
   changeDraft(() => openDraft($("#drafts").value));
 $("#refresh").onclick = refresh;
 $("#new").onclick = () =>
   changeDraft(async () => {
-    if (!mayLeave()) return;
+    if (!(await mayLeave())) return;
     const name = prompt("原稿名（英数字・ハイフン。例: sets-note）");
     if (!name) return;
     if (storage.busy) await storage.busy;
@@ -486,9 +784,10 @@ $("#new").onclick = () =>
       return;
     }
     rememberDraft(storage.name);
-    history = [];
-    future = [];
+    resetEditing();
     selected = doc.blocks[1].id;
+    focusAfterSwitch = selected;
+    viewing = false;
     renderer.destroy();
     await render();
     properties();
@@ -504,20 +803,28 @@ $("#save-as").onclick = () =>
       refresh();
     }
   });
-$("#reload-disk").onclick = () => changeDraft(() => openDraft(storage.name));
+$("#reload-disk").onclick = () => changeDraft(() => {
+  if (!storage.dirty || confirm("編集中の変更を破棄してディスク版を開きますか？"))
+    return openDraft(storage.name, true);
+});
+for (const id of ["copy-conflict", "copy-unsaved"])
+  $("#" + id).onclick = () => $("#save-as").click();
+$("#choose-draft").onclick = () => panels.open("manuscripts");
 $("#restore-backup").onclick = () =>
   changeDraft(async () => {
     const name = $("#drafts").value || storage.name;
-    if (!name || !mayLeave()) return;
+    if (!name || !(await mayLeave())) return;
     try {
       if (storage.busy) await storage.busy;
       clearTimeout(storage.timer);
       const backup = await storage.backup(name);
-      doc = migrate(backup.document);
-      renderer.destroy();
+      const restored = migrate(backup.document);
+      const source = await sourceFor(restored);
+      doc = restored;
+      viewing = false;
+      renderer.useSource(source);
       selected = doc.blocks[0]?.id;
-      history = [];
-      future = [];
+      resetEditing();
       storage.name = null;
       storage.revision = null;
       storage.conflict = false;
@@ -532,16 +839,20 @@ $("#restore-backup").onclick = () =>
       notice(e.message);
     }
   });
-function download() {
+function download(text, filename, type) {
   const a = el("a");
-  a.href = URL.createObjectURL(
-    new Blob([JSON.stringify(doc, null, 2)], { type: "application/json" }),
-  );
-  a.download = "lesson-backup.json";
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = filename;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
-$("#export").onclick = download;
+$("#export").onclick = () => download(JSON.stringify(doc, null, 2), "lesson-backup.json", "application/json");
+$("#publish").onclick = () => changeDraft(async () => {
+  if (!(await mayLeave())) return;
+  const source = await sourceFor(doc);
+  download(publication(doc, source), doc.lesson ? `${doc.lesson}.html` : "lesson.html", "text/html;charset=utf-8");
+  notice("公開用HTMLを書き出しました。サイトの assets/ を参照します。");
+});
 $("#open").onclick = () => {
   $("#file").click();
 };
@@ -549,9 +860,10 @@ $("#file").onchange = (e) =>
   changeDraft(async () => {
     try {
       const file = e.target.files[0];
-      if (!file || !mayLeave()) return;
+      if (!file || !(await mayLeave())) return;
       if (file.size > 5e6) throw Error("5MBを超えています");
       const next = migrate(JSON.parse(await file.text()));
+      const source = await sourceFor(next);
       if (storage.busy) await storage.busy;
       clearTimeout(storage.timer);
       doc = next;
@@ -560,10 +872,10 @@ $("#file").onchange = (e) =>
       storage.conflict = false;
       storage.path = "取り込んだ原稿（別名保存してください）";
       storage.edited();
-      history = [];
-      future = [];
+      resetEditing();
       selected = doc.blocks[0]?.id;
-      renderer.destroy();
+      viewing = false;
+      renderer.useSource(source);
       await render();
       properties();
     } catch (error) {

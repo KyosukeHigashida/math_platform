@@ -129,7 +129,7 @@ html {
 .view #tools {
   visibility: hidden;
 }
-.view :is(#manuscripts-toggle, #inspector-toggle, #save) {
+.view :is(#inspector-toggle, #save) {
   visibility: hidden;
 }
 
@@ -409,3 +409,39 @@ html {
     margin-block: 18px !important;
   }
 }
+
+#start-writing { padding-block: 24px; }
+#draft-list { display: grid; gap: 4px; margin-top: 10px; }
+#draft-list button { text-align: start; overflow-wrap: anywhere; }
+#insert-dialog :is(label, input, select, textarea) { display: block; width: 100%; }
+#insert-dialog :is(#insert-kinds, form) { margin-block: 12px; }
+#insert-dialog form label { margin-block: 8px; }
+#insert-error, #formula-error { color: #913819; }
+#document > .block { position: relative; }
+#document .insert-here {
+  position: absolute;
+  inset: auto auto -15px 0;
+  transform: translateX(-50%);
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--studio-edge);
+  border-radius: 50%;
+  background: var(--studio-panel);
+  color: var(--ink);
+  cursor: pointer;
+  opacity: 0;
+  z-index: 1;
+}
+#document .block:is(.selected, :hover, :focus-within) > .insert-here,
+#document .insert-here:focus-visible { opacity: 1; }
+.view #document .insert-here { display: none; }
+
+#document.source-lesson { display: block; }
+#document.source-lesson .textual { white-space: pre-wrap; overflow-wrap: anywhere; }
+#document.source-lesson .selected[contenteditable=true] {
+  box-shadow: -2px 0 var(--studio-green);
+}
+#document .lesson-extension .block { position: relative; min-width: 0; }
+#document .lesson-extension .textual { min-height: 1.9em; }
+#document .lesson-extension .content > img { display: block; width: 100%; height: auto; }

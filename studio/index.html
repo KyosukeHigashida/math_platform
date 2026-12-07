@@ -6,6 +6,7 @@
     <link rel="icon" href="data:," />
     <title>数学制作スタジオ</title>
     <link rel="stylesheet" href="../assets/style.css" />
+    <link rel="stylesheet" href="../assets/lesson-extension.css" />
     <link rel="stylesheet" href="style.css" />
     <script src="../assets/math.js" defer></script>
   </head>
@@ -51,24 +52,13 @@
       </header>
       <nav id="tools" aria-label="編集操作">
         <div class="tool-group" role="group" aria-label="ブロックを挿入">
-          <select id="kind" aria-label="追加する内容">
-            <option value="paragraph">段落</option>
-            <option value="heading">見出し</option>
-            <option value="formula">独立数式</option>
-            <option value="image">画像</option>
-            <option value="interactive">既存図</option>
-            <option value="reservation">制作予約</option>
-          </select>
-          <button id="add-before" type="button" title="選択ブロックの前に追加">
-            前に追加
-          </button>
-          <button id="add" type="button" title="選択ブロックの後に追加">
-            後に追加
-          </button>
+          <button id="add-before" type="button">＋ 前に挿入</button>
+          <button id="add" type="button">＋ 挿入</button>
         </div>
         <div class="tool-group" role="group" aria-label="本文の組版">
-          <button id="insert-math" type="button">数式</button>
+          <button id="insert-math" type="button">文中数式</button>
           <button id="strong" type="button">太字</button>
+          <button id="split-block" type="button">ブロックを分割</button>
         </div>
         <div class="tool-group" role="group" aria-label="編集履歴">
           <button id="undo" type="button">取り消す</button>
@@ -112,6 +102,7 @@
             <button id="new" type="button">新規原稿</button>
             <button id="refresh" type="button">一覧更新</button>
           </div>
+          <div id="draft-list" aria-label="保存済み原稿"></div>
           <p id="panel-notice" role="alert"></p>
           <p id="save-path" class="panel-note">保存先未選択</p>
           <p id="directory" class="panel-note"></p>
@@ -126,39 +117,36 @@
             <div class="panel-actions local-save-help">
               <button id="open" type="button">原稿JSONを取り込む</button>
               <button id="export" type="button">JSONを書き出す</button>
+              <button id="publish" type="button">公開用HTMLを書き出す</button>
             </div>
             <p class="local-save-help">
               保存先は手元のディスクです。GitHubへの共有にはcommitとpushが必要です。
             </p>
           </details>
-          <details>
-            <summary>教材と使い方</summary>
-            <ul>
-              <li>
-                <a href="../sets.html" target="_blank" rel="noopener"
-                  >集合とは何か</a
-                >
-              </li>
-              <li>
-                <a href="../fibers.html" target="_blank" rel="noopener"
-                  >写像とファイバー</a
-                >
-              </li>
-            </ul>
-            <p>
-              本文をクリックして入力します。数式だけを押して編集できます。Enterで段落を分割し、Shift+Enterで改行します。
-            </p>
-          </details>
+          <div class="local-save-help">
+            <h3>既存教材を編集</h3>
+            <div class="panel-actions">
+              <button type="button" data-open-lesson="fibers">写像とファイバー</button>
+              <button type="button" data-open-lesson="sets">集合とは何か</button>
+            </div>
+            <p class="panel-note">Enterで本文内の段落、Shift+Enterで行改行。</p>
+          </div>
         </aside>
       </div>
       <div class="document-column">
         <p id="notice" role="alert"></p>
+        <div id="save-failed" class="studio-alert" hidden>
+          <button id="retry-save" type="button">保存を再試行</button>
+          <button id="copy-unsaved" type="button">別名保存</button>
+        </div>
         <div id="conflict" class="studio-alert" hidden>
           <p>
-            ディスク版が更新されています。作業中の原稿を残すには、原稿管理から別名保存してください。
+            ディスク版が更新されています。編集中の内容はこの画面に残っています。
           </p>
+          <button id="copy-conflict" type="button">編集中の原稿を別名保存</button>
           <button id="reload-disk" type="button">ディスク版を開く</button>
         </div>
+        <div id="start-writing" class="article" hidden><button id="choose-draft" type="button">原稿を開く・新しく作る</button></div>
         <main class="article" id="document"></main>
       </div>
       <div id="inspector-rail" class="panel-rail">
@@ -181,7 +169,7 @@
           <p id="selected-label" class="panel-note">
             本文のブロックを選択してください
           </p>
-          <div id="properties"></div>
+          <div id="inspector-properties"></div>
           <div class="panel-actions block-actions">
             <button id="move-up" type="button">上へ</button>
             <button id="move-down" type="button">下へ</button>
@@ -193,6 +181,26 @@
       </div>
     </div>
     <dialog id="studio-drawer" class="studio-dialog studio-drawer"></dialog>
+    <dialog id="insert-dialog" class="studio-dialog" aria-labelledby="insert-title">
+      <h2 id="insert-title">ここに挿入</h2>
+      <div id="insert-kinds" class="panel-actions">
+        <button type="button" data-insert="paragraph">本文</button>
+        <button type="button" data-insert="heading">見出し</button>
+        <button type="button" data-insert="formula">独立数式</button>
+        <button type="button" data-insert="interactive">既存の図</button>
+        <button type="button" data-insert="image">画像</button>
+        <button type="button" data-insert="reservation">制作予約</button>
+      </div>
+      <form id="insert-fields" hidden>
+        <label id="insert-example-field">既存の図<select id="insert-example"></select></label>
+        <label id="insert-url-field">画像URL<input id="insert-url" inputmode="url"></label>
+        <label id="insert-alt-field">画像の説明<input id="insert-alt"></label>
+        <label id="insert-note-field">制作指示<textarea id="insert-note" rows="3"></textarea></label>
+        <p id="insert-error" role="alert"></p>
+        <button type="submit" class="primary-button">挿入</button>
+      </form>
+      <button id="insert-cancel" type="button">取消</button>
+    </dialog>
     <dialog
       id="formula-dialog"
       class="studio-dialog"
@@ -203,6 +211,7 @@
       <div id="formula-preview"></div>
       <p id="formula-error" role="alert"></p>
       <div class="panel-actions">
+        <button id="formula-check" type="button">プレビュー</button>
         <button id="formula-cancel" type="button">取消</button>
         <button id="formula-apply" type="button" class="primary-button">
           確定

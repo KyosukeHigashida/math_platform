@@ -16,6 +16,10 @@ LIMIT = 5_000_000
 def validate(doc):
     if not isinstance(doc, dict) or doc.get('version') not in (1, 2):
         raise ValueError('対応していない原稿形式です')
+    if 'lesson' in doc and (doc['lesson'] not in ('fibers', 'sets') or
+                            not isinstance(doc.get('sourceRevision'), str) or
+                            not re.fullmatch(r'[a-f0-9]{64}', doc['sourceRevision'])):
+        raise ValueError('既存教材の参照が不正です')
     blocks = doc.get('blocks')
     if not isinstance(blocks, list) or len(blocks) > 500:
         raise ValueError('ブロック数が不正です')
@@ -24,9 +28,13 @@ def validate(doc):
         if not isinstance(block, dict) or not isinstance(block.get('id'), str) or not block['id'] or block['id'] in ids:
             raise ValueError('ブロックIDが不正です')
         ids.add(block['id'])
+        if 'slot' in block and (not doc.get('lesson') or block['slot'] != block['id']):
+            raise ValueError('既存教材の本文参照が不正です')
+        if block.get('pairSide') not in (None, 'left', 'right'):
+            raise ValueError('図の配置が不正です')
         if block.get('type') not in ('heading', 'paragraph', 'formula', 'image', 'interactive', 'reservation'):
             raise ValueError('ブロック種別が不正です')
-        for key in ('text', 'src', 'alt', 'ref', 'instructions', 'state', 'layout', 'rowId'):
+        for key in ('text', 'src', 'alt', 'ref', 'instructions', 'state', 'layout', 'rowId', 'slot', 'pairSide'):
             if key in block and not isinstance(block[key], str):
                 raise ValueError('文字列フィールドが不正です')
         for key in ('height', 'width', 'space'):
@@ -38,7 +46,7 @@ def validate(doc):
             if not isinstance(block['content'], list) or len(block['content']) > 10000:
                 raise ValueError('インライン要素が不正です')
             for node in block['content']:
-                if not isinstance(node, dict) or node.get('type') not in ('text', 'math', 'strong') or not isinstance(node.get('text'), str):
+                if not isinstance(node, dict) or node.get('type') not in ('text', 'math', 'strong', 'paragraph-break', 'line-break') or not isinstance(node.get('text'), str):
                     raise ValueError('インライン要素が不正です')
     return doc
 
@@ -128,6 +136,7 @@ class Handler(SimpleHTTPRequestHandler):
             allowed = ((target.is_relative_to(ROOT / 'assets')) or
                        (target.parent == ROOT and target.suffix == '.html') or
                        (target.parent == ROOT / 'studio' and target.suffix in ('.html', '.js', '.css')) or
+                       target in (ROOT / 'studio/lessons/fibers.html', ROOT / 'studio/lessons/sets.html') or
                        route in ('/studio/', '/'))
             if not allowed or target.is_relative_to(self.server.drafts):
                 return self.reply(404, {'error': 'Not found'})

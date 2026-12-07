@@ -1,0 +1,15 @@
+.lesson-extension {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  column-gap: 24px;
+  align-items: start;
+}
+.lesson-extension > :is(section, .published-slot) { min-width: 0; }
+.published-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.published-block-content > img { display: block; width: 100%; height: auto; }
+@media (max-width: 640px) {
+  .lesson-extension > :is(section, .published-slot) {
+    grid-column: 1 / -1 !important;
+    grid-row: auto !important;
+  }
+}

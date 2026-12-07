@@ -1,6 +1,6 @@
 # 制作スタジオの独立レビュー
 
-GitHub Actionsが固定教材を実際のスタジオで開き、ChromiumとFirefoxで操作と撮影を行う。対象はデスクトップ1440×1000、狭いデスクトップ1024×850、タブレット768×1024、スマートフォン390×844。教材には長文、インライン・独立数式、左右配置のパズルと学校、架空の制作予約を含む。
+GitHub Actionsが固定教材を実際のスタジオで開き、ChromiumとFirefoxで操作と撮影を行う。対象は1440×1000、1024×850、768×1024、390×844、1280×620、1920×1080の6条件。教材には長文、インライン・独立数式、左右配置のパズルと学校、架空の制作予約を含む。
 
 - [操作用レビューサイト](https://kyosukehigashida.github.io/math_platform/studio-review/)で架空の教材を開ける。制作版と同じHTML・CSS・編集コード・レンダラーを使い、保存先だけタブ内のメモリに切り替える。再読み込みでデータを初期化する。
 - [最新のレビュー結果](https://kyosukehigashida.github.io/math_platform/review-results/)には、撮影したSHA、Markdown、計測と操作のJSON、PNG、差分があればそのリンクがある。リンク先がどの変更を撮ったものかはSHAで照合する。公開ページは最新の成功したmainの結果に更新される。
@@ -17,13 +17,37 @@ GitHub Actionsが固定教材を実際のスタジオで開き、ChromiumとFire
 
 ## 基準画像を承認する
 
-初回は「基準画像の承認待ち」と表示される。画像比較は、著者が候補を目視で承認した後に有効になる。通常のCIは基準画像を書き換えない。
+レポートのHTMLと `quality.json` には次の判定がある。
 
-1. 完成した撮影を一つ選び、両ブラウザ・4画面幅の全48枚、計測と操作結果を確認する。承認対象のSHAと、意図して変更した画面、承認の記録を残す。
-2. そのActions artifactの `screenshots/` を `baseline/screenshots/` に配置し、`baseline/approval.json` に `sha`、`environment`（`results.json` からそのままコピー）、`approval`（承認の日付とPR等の記録）を保存する。
-3. 実装の修正と基準画像の更新がレビューで区別できるように、基準画像の変更を明記したPRで取り込む。
+| 区分 | 対象 | CI判定 |
+| --- | --- | --- |
+| A | 保存、数式、操作、幾何学、既存教材 | 違反で失敗 |
+| B | マニフェストで承認されたブラウザ・画面幅・状態 | 差分、PNG欠落、撮影欠落、撮影環境やハッシュ不一致で失敗 |
+| C | 未承認の画面 | 直近の成功したmain実行にある同じ画面と比較し、差分を報告。Aは適用される |
 
-比較は画像サイズまたはピクセルの差を検出し、両画像と差分PNGを出す。微小な色差とアンチエイリアスはpixelmatchの閾値0.1・既定のAA判定を用いる。寸法差や撮影条件の不一致も失敗扱い。撮影コンテナはdigest、Playwrightはlockfile、日本語フォントはパッケージの版を固定し、代表フォントのハッシュ・ブラウザ版・画面寸法・時刻・ロケール・DPR・動きの抑制設定を記録する。
+Cの比較元はPRのbaseコミット、mainではpush前のコミットの成功実行を優先し、なければ取得可能な直近のmainの成功実行を使う。比較元がない、保持期限が切れた、または環境が異なる場合はレポートで区別する。B・Cとも、差分には比較元・今回・差分PNGを残す。Bの失敗でもartifactを保存する。比較は画像サイズまたはピクセルの差を検出し、微小な色差とアンチエイリアスはpixelmatchの閾値0.1・既定のAA判定を用いる。撮影コンテナはdigest、Playwrightはlockfile、日本語フォントは固定アーカイブで揃える。
+
+1. 著者が[レビュー結果](https://kyosukehigashida.github.io/math_platform/review-results/)またはActions artifactを開き、今回承認する画面を確認する。Actionsの実行IDと、画像名に対応する `ブラウザ/画面幅/状態` を選ぶ。例として `firefox/mobile/edit` は1枚、`*/desktop/edit` は両ブラウザのデスクトップ編集画面。
+2. GitHub CLIに著者のアカウントでログインし、変更のないローカル `main` で実行する。実行IDは承認するものに置き換える。
+
+   ```sh
+   npm ci --prefix tests/studio-review
+   node tests/studio-review/approve.mjs RUN_ID 'firefox/mobile/edit' '*/desktop/settings' --approve --pr
+   ```
+
+3. `--approve` は指定した画面への明示承認。CLIが実行と成果物のSHAを照合して、選んだ画像だけを `baseline/screenshots/` に保存する。`baseline/approval.json` には画像ごとに撮影SHA、実行ID、撮影環境、承認者、承認日（日本時間）、PNGのSHA-256を記録する。`--pr` はドラフトPRを開き、省くとローカルに承認PR用のコミットを作る。実装変更とは別に、対象画像と理由をレビューして取り込む。
+
+既存の承認は選択した画像単位で更新する。新規の画面は、台帳へ載るまでCの候補として扱う。通常CIは台帳もPNGも書き換えない。
+
+## CIゲートと回帰テストの自己検証
+
+GitHubのmain用Rulesetまたは保護ルールで、実際に表示されるチェック名 `studio-invariants`、`studio-review`、`visual-regression-contract`、`build` を必須にし、PR経由のマージを要求する。GitHub上でこの設定が有効な場合に必須チェック失敗でマージを防止できる。設定調査時、mainは未保護で、適用されるRulesetsは空だった。保護の詳細取得は連携権限で403。今回、リポジトリの保護設定は変更していない。必須チェックを設定するまではマージ前に対象PRの全チェックの成功を確認する。Pages側のbuildと公開は失敗時に停止する。
+
+通常のCIは `visual-regression-contract` ジョブで一時コピーを使用し、同一画像、Bの変更、Cの変更、実ブラウザ内で発生させた重なり・overflow、基準PNG欠落、今回の撮影欠落、環境不一致を試す。元の台帳とPNGのバイト列が変わらないことも検証する。検証証跡は `studio-regression-probes` artifactに入る。
+
+Actionsの実行画面から `visual_probe` を指定して個別プローブも実行できる。個別プローブは実際の判定終了コードを返すので、`approved-change`、`geometry`、`missing-image` は意図してActionsを失敗させる。`unchanged` と `candidate-change` は成功し、後者では差分を出す。いずれも一時ファイルを使い、撮影基準の登録やPages公開は発生しない。
+
+制作スタジオの撮影・計測は専用コードに置く。判定には画像一覧、撮影環境、不変条件の結果を入力する形にしているため、将来は教材や個別インタラクティブでも撮影シナリオを別に用意し、この比較・基準画像の運用を適用できる。
 
 ## 公開境界とChatGPTからのアクセス
 

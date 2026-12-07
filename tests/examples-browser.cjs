@@ -25,7 +25,9 @@ const ids = [
     page.on("console", (m) => {
       if (m.type() === "error") errors.push(m.text());
     });
-    await page.goto(base + "sets.html");
+    const setsResponse = await page.goto(base + "sets.html");
+    assert(setsResponse?.ok());
+    const setsDocument = await setsResponse.text();
     await page.waitForFunction(
       (ids) =>
         ids.every(
@@ -247,13 +249,15 @@ const ids = [
     // Remove each complete integration block, and reject requests to its directory.
     for (const removed of ids) {
       await page.route(base + "sets.html", async (route) => {
-        const response = await route.fetch();
-        const body = await response.text();
+        // Exercise each removal against the same page that was just validated.
+        // A nested request here can block on the local file API's single worker.
+        const body = setsDocument;
         const start = body.indexOf("        <!-- Example " + removed + ":");
         const end = body.indexOf("</script>", start) + 9;
         assert(start >= 0);
         await route.fulfill({
-          response,
+          status: 200,
+          contentType: "text/html; charset=utf-8",
           body: body.slice(0, start) + body.slice(end),
         });
       });

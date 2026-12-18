@@ -37,7 +37,11 @@ export class ReviewStorage extends Storage {
       if (revision !== (file?.revision ?? null)) {
         throw Object.assign(new Error("レビュー用の同名原稿があります"), { status: 409 });
       }
-      const next = { document, revision: String(this.#nextRevision++), backup: file };
+      // Match the disk backend's single backup without retaining older revisions.
+      const next = {
+        document, revision: String(this.#nextRevision++),
+        backup: file && { document: file.document, revision: file.revision },
+      };
       this.#files.set(name, next);
       return { revision: next.revision, path };
     }

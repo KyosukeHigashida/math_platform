@@ -60,6 +60,30 @@ export class Storage {
     this.conflict = false;
     this.emit("保存済み");
   }
+  // A normal save coalesces edits. Each explicit save-as needs its own turn.
+  #enqueue(write) {
+    const run = this.busy ? this.busy.then(write) : write();
+    const pending = run.finally(() => {
+      if (this.busy === pending) this.busy = null;
+    });
+    this.busy = pending;
+    return pending;
+  }
+  async #write(name, revision, detail = "") {
+    const generation = this.generation,
+      document = structuredClone(this.getDocument());
+    this.emit("保存中", detail);
+    const body = await this.request("/api/drafts/" + encodeURIComponent(name), {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ revision, document }),
+    });
+    this.name = name;
+    this.revision = body.revision;
+    this.path = body.path;
+    this.conflict = false;
+    this.saved = generation;
+  }
   async save() {
     clearTimeout(this.timer);
     this.timer = null;
@@ -77,23 +101,10 @@ export class Storage {
       return;
     }
     if (!this.dirty) return;
-    this.busy = (async () => {
+    return this.#enqueue(async () => {
       try {
         while (this.dirty && !this.composing) {
-          const generation = this.generation,
-            doc = structuredClone(this.getDocument());
-          this.emit("保存中");
-          const body = await this.request(
-            "/api/drafts/" + encodeURIComponent(this.name),
-            {
-              method: "PUT",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ revision: this.revision, document: doc }),
-            },
-          );
-          this.revision = body.revision;
-          this.path = body.path;
-          this.saved = generation;
+          await this.#write(this.name, this.revision);
           if (!this.dirty && !this.composing)
             this.emit("保存済み", new Date().toLocaleTimeString());
           else if (this.composing)
@@ -102,49 +113,27 @@ export class Storage {
       } catch (error) {
         this.conflict = error.status === 409;
         this.emit(this.conflict ? "競合" : "保存失敗", error.message);
-      } finally {
-        this.busy = null;
       }
-    })();
-    return this.busy;
+    });
   }
   async saveAs(name) {
-    if (this.busy) await this.busy;
-    clearTimeout(this.timer);
-    if (this.composing) {
-      this.emit("未保存", "日本語入力を確定してください");
-      return false;
-    }
-    const generation = this.generation,
-      doc = structuredClone(this.getDocument());
-    this.emit("保存中", "別名保存");
-    this.busy = (async () => {
+    return this.#enqueue(async () => {
+      clearTimeout(this.timer);
+      this.timer = null;
+      if (this.composing) {
+        this.emit("未保存", "日本語入力を確定してください");
+        return false;
+      }
       try {
-        const body = await this.request(
-          "/api/drafts/" + encodeURIComponent(name),
-          {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ revision: null, document: doc }),
-          },
-        );
-        this.name = name;
-        this.revision = body.revision;
-        this.path = body.path;
-        this.conflict = false;
-        this.saved = generation;
+        await this.#write(name, null, "別名保存");
         this.emit(this.dirty ? "未保存" : "保存済み");
+        if (this.dirty) this.scheduleSave();
         return true;
       } catch (error) {
         this.emit("保存失敗", error.message);
         return false;
-      } finally {
-        this.busy = null;
       }
-    })();
-    const ok = await this.busy;
-    if (ok && this.dirty) this.scheduleSave();
-    return ok;
+    });
   }
 
   async backup(name) {
